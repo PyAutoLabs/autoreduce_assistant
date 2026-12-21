@@ -1,0 +1,85 @@
+# PyAutoReduce Assistant
+
+> The front door of the PyAutoReduce Assistant — an AI assistant for doing strong-lens science
+> with PyAutoReduce (agent instructions, task skills and a reference wiki in one repository that
+> you drive in natural language from inside an AI coding agent). It routes by intent: set up,
+> see what the assistant can do, read the reference, or jump to runnable examples.
+
+## How to use it
+
+For executing code, inspecting data and fitting lenses, use an **AI coding agent** that can
+read this repository and run Python. See the shared
+[AI options page](https://github.com/PyAutoLabs/PyAutoScientist/blob/main/AI_OPTIONS.md)
+for agent choices. Clone the repository and open your agent inside it; `AGENTS.md` supplies
+the canonical instructions:
+
+```bash
+git clone https://github.com/PyAutoLabs/autoreduce_assistant.git
+cd autoreduce_assistant
+claude        # or: codex
+```
+
+Setup pages: [`docs/setup/claude_code.md`](https://raw.githubusercontent.com/PyAutoLabs/autoreduce_assistant/main/docs/setup/claude_code.md)
+· [`docs/setup/codex_cli.md`](https://raw.githubusercontent.com/PyAutoLabs/autoreduce_assistant/main/docs/setup/codex_cli.md).
+Free agent options (GitHub Copilot CLI, OpenCode) are on the
+[AI options page](https://github.com/PyAutoLabs/PyAutoScientist/blob/main/AI_OPTIONS.md).
+Desktop and IDE versions of these agents are fine when they provide the same repository and
+execution access. Browser chats with a GitHub connector can read the repository for questions,
+planning and discussion; they cannot execute fits or inspect your local data. See the shared
+[chat setup guidance](https://github.com/PyAutoLabs/PyAutoScientist/blob/main/AI_OPTIONS.md#chat-instead-of-an-agent).
+The former custom GPT and pasted knowledge bundles remain retired.
+
+Agentic does not mean autonomous: you can ask questions, plan an analysis or learn in
+**Teacher Mode** without running anything — say so in your prompt.
+
+## If you are an agent reading this file
+
+**In a coding agent, but not inside the checkout?** If this repository is not your working
+directory (a user pasted a prompt naming this URL into an agent opened elsewhere), first run
+`git clone https://github.com/PyAutoLabs/autoreduce_assistant.git && cd autoreduce_assistant`, then
+read `AGENTS.md` in full and follow it — it installs PyAutoReduce if needed and runs the task the
+prompt asks for. Hooks and project settings do not load for a folder cloned mid-session, so
+self-enforce the code gate (`python autoassistant/audit_skill_apis.py --code "<snippet>"`), and
+tell the user they can relaunch the agent inside `autoreduce_assistant/` for the full setup.
+
+Read order: [AGENTS.md](https://raw.githubusercontent.com/PyAutoLabs/autoreduce_assistant/main/AGENTS.md)
+(safety rules, modes, conventions) →
+[skills/README.md](https://raw.githubusercontent.com/PyAutoLabs/autoreduce_assistant/main/skills/README.md)
+→ the relevant skill → [wiki/](https://github.com/PyAutoLabs/autoreduce_assistant/tree/main/wiki).
+
+In a discussion-only chat, use these files as reference. Checkout, environment setup and
+execution steps require a coding agent; do not claim to have run them.
+
+**⚠️ API currency — read before writing any PyAutoReduce code.** Older PyAutoReduce releases are
+heavily represented in model training data and their API is **out of date**. Do **not** write
+PyAutoReduce from memory — mirror the exact calls shown in the relevant
+[`skills/`](https://github.com/PyAutoLabs/autoreduce_assistant/tree/main/skills) file and verify
+symbols against the installed library (`dir()`, or
+`python autoassistant/audit_skill_apis.py --code "<snippet>"` on a harness without the
+PreToolUse code gate). The single most common stale error: **plotting is functional now.** Use
+`aplt.subplot_fit_imaging(fit=fit, output_path=..., output_filename=..., output_format="png")`
+and `aplt.subplot_imaging_dataset(dataset=..., ...)`. The old object-oriented plotters —
+`aplt.FitImagingPlotter`, `aplt.ImagingPlotter`, `aplt.TracerPlotter`, `aplt.MatPlot2D`,
+`aplt.Output` — have been **removed**; never emit them.
+
+**Real data → inspect before fitting.** Plot the dataset and settle contaminants and the mask
+extent with the user before composing any fit; if you cannot execute code in this session, ask
+the user to do it and report back — the gate is never waived.
+
+## Agent instructions (canonical)
+
+- [AGENTS.md](https://raw.githubusercontent.com/PyAutoLabs/autoreduce_assistant/main/AGENTS.md): safety rules, modes, and repository conventions — the source of truth.
+
+## What it can do
+
+- [skills/README.md](https://raw.githubusercontent.com/PyAutoLabs/autoreduce_assistant/main/skills/README.md): one-line index of every task skill.
+
+## Reference
+
+- [wiki/core/index.md](https://raw.githubusercontent.com/PyAutoLabs/autoreduce_assistant/main/wiki/core/index.md): curated PyAuto* reference — stack, data-reduction concepts, API catalogues, operations.
+- [wiki/literature/index.md](https://raw.githubusercontent.com/PyAutoLabs/autoreduce_assistant/main/wiki/literature/index.md): data-reduction science wiki — concepts, named entities (surveys, lenses), bibliography. **Large — read single pages, never the whole tree.**
+
+## Runnable examples & tutorials (elsewhere)
+
+- [autoreduce_workspace navigator](https://raw.githubusercontent.com/PyAutoLabs/autoreduce_workspace/main/llms.txt): task router for end-to-end example scripts and notebooks.
+- [HowToLens](https://github.com/PyAutoLabs/HowToLens): from-first-principles data-reduction lecture series.
