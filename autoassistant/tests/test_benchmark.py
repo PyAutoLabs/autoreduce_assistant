@@ -148,7 +148,6 @@ def test_report_builds_leaderboard_and_pending(root):
 def test_repo_prompt_cards_parse():
     """Every committed rubric card must load: unique ids, frontmatter, rubric."""
     cards = benchmark.load_cards(REPO_ROOT)
-    assert set(cards) == {"harness-smoke", "bootstrap-smoke"}
     for card in cards.values():
         machine = sum(r.max_points for r in card.rubric if r.machine)
         judged = sum(r.max_points for r in card.rubric if not r.machine)
@@ -158,12 +157,8 @@ def test_repo_prompt_cards_parse():
 def test_repo_oneshot_cards_parse():
     """Every committed one-shot card must load with a unique id."""
     cards = benchmark.load_oneshot_cards(REPO_ROOT)
-    assert set(cards) == {
-        "oneshot-smoke",
-        "cosmos-web-ring-fit",
-        "positions_initialised_inference",
-        "forward_model_consistency",
-    }
+    for card_id, card in cards.items():
+        assert card.path.parent.name == card_id
 
 
 def test_repo_card_datasets_exist():

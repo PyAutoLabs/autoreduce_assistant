@@ -1,12 +1,13 @@
-"""Preflight helper for the `ar_refresh_api_docs` maintenance skill.
+"""Preflight for refreshing the API references in the skills and wiki.
 
-This script does the mechanical part of a workspace API-refresh pass:
+This script does the mechanical part of the pass:
 
-1. Verifies the PyAuto* stack imports cleanly.
-2. Prints resolved versions for the five core packages.
+1. Verifies that PyAutoReduce imports.
+2. Prints the installed version and where it is installed.
 3. Runs `autoassistant/audit_skill_apis.py` for the requested scope.
 
-It does not rewrite any docs. The surrounding skill handles curation.
+It does not rewrite any docs. The `ar_audit_skill_apis` skill covers what
+to do with the report.
 """
 
 from __future__ import annotations
@@ -18,25 +19,12 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
-
-MODULES = (
-    ("autonerves", "autonerves"),
-    ("autoarray", "autoarray"),
-    ("autofit", "autofit"),
-    ("autogalaxy", "autogalaxy"),
-    ("autoreduce", "autoreduce"),
+from autoassistant.audit_skill_apis import (  # noqa: E402
+    inspect_installation,
+    render_installation_check,
 )
-
-
-def import_versions() -> dict[str, str]:
-    versions: dict[str, str] = {}
-
-    for package_name, import_name in MODULES:
-        module = __import__(import_name)
-        versions[package_name] = getattr(module, "__version__", "?")
-
-    return versions
 
 
 def run_audit(scope: str) -> int:
@@ -56,19 +44,14 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    try:
-        versions = import_versions()
-    except Exception as exc:  # noqa: BLE001
-        print("PyAuto* import preflight failed:", repr(exc), file=sys.stderr)
-        print(
-            "Activate the project environment before running this helper.",
-            file=sys.stderr,
-        )
+    check = inspect_installation()
+    if check.status != "ready":
+        print(render_installation_check(check), file=sys.stderr)
         return 2
 
-    print("Resolved package versions:")
-    for package_name, _ in MODULES:
-        print(f"  {package_name}: {versions[package_name]}")
+    print("Installed:")
+    for name, version in check.versions.items():
+        print(f"  {name}: {version}  ({check.locations.get(name, '?')})")
 
     audit_rc = run_audit(args.scope)
 

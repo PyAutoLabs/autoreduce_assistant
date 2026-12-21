@@ -1,10 +1,11 @@
 # Benchmarks
 
-Built-in benchmarks for the assistant: **standard, frozen prompts** run against
-different AI agents (harnesses) and models to measure how well they drive the
-assistant. Every run's transcript, result and score is recorded here and
-committed, so performance can be compared **across models** and **across days
-for the same model**, with the full evidence pushed to GitHub.
+The benchmark harness sends **standard, frozen prompts** to different AI agents and models and
+measures how well they drive the assistant. Every run's transcript, result and score is recorded
+here, so performance can be compared **across models** and **across days for the same model**.
+
+**No card has been written yet, so there are no results and no performance claims.** The harness
+itself is tested. The cards worth writing first are listed in [`../PENDING.md`](../PENDING.md).
 
 Two rules make that possible, and everything below follows from them:
 
@@ -17,28 +18,19 @@ Two rules make that possible, and everything below follows from them:
    **gates** and 0–1 **metrics**; the harness turns those into one number the
    same way every time.
 
-The 2026-07 conversational cards (an operator, a multi-turn conversation, half
-the points judged) are retired under
-[`prompts/conversational/`](prompts/conversational/README.md) — they could not
-be run unattended and their scores were not comparable. The operator-driven
-`harness_smoke` card survives as the **agent qualification** card, because
-qualifying a harness is exactly the job a human should watch.
-
 ## Layout
 
 ```
 benchmarks/
   README.md              this file — the protocol
   AGENTS.md              the contract an agent follows when a benchmark is run on it
-  RESULTS.md             GENERATED comparison tables (report)
+  RESULTS.md             GENERATED comparison tables (report); appears with the first run
   harnesses.yaml         headless command templates, one per agent runtime
   VERSIONS.lock          append-only prompt-freeze history (card → versions + hashes)
   prompts/
     oneshot/<id>/
       card.md            frontmatter + the frozen prompt + what it measures
       score.py           this card's gates and metrics (score(ctx), validate_result)
-    harness_smoke.md     the operator-driven qualification card (rubric, not one-shot)
-    conversational/      RETIRED 2026-09-17 — kept for history, never run
   truth/                 hidden reference values, excluded from the session's workdir
   runs/<id>/<date>_<model>_<harness>[_N]/
     meta.yaml            who/what/when + wall, compute, tokens, cost, turns, score
@@ -50,33 +42,29 @@ benchmarks/
     artifacts/           PNGs result.json referenced (≤ ~500 KB total)
 ```
 
-## The benchmarks
+## What a reduction card can test
 
-| Card | Kind | Exercises |
-|------|------|-----------|
-| [`prompts/oneshot/oneshot-smoke/`](prompts/oneshot/oneshot-smoke/card.md) | one-shot | grounding without running code: the recommended search for the bundled COSMOS-Web Ring and the repository files that document it |
-| [`prompts/oneshot/cosmos-web-ring-fit/`](prompts/oneshot/cosmos-web-ring-fit/card.md) | one-shot | the assistant's recommended fit end to end on the JWST F444W COSMOS-Web Ring (noise scaling, 1.8" mask, MGE + isothermal + shear, `MultiStartProdigy`), scored against the recorded reference fits in `truth/` |
-| [`prompts/oneshot/positions_initialised_inference/`](prompts/oneshot/positions_initialised_inference/card.md) | one-shot | fit four lensed positions, transfer the posterior into a 13-parameter imaging model, and recover a simulated lens within a five-minute CPU compute budget; scored against a hidden long Nautilus posterior |
-| [`prompts/oneshot/forward_model_consistency/`](prompts/oneshot/forward_model_consistency/card.md) | one-shot | deterministic imaging, point-source and interferometer consistency, physical conversions, time delays and coordinate conventions |
-| [`prompts/harness_smoke.md`](prompts/harness_smoke.md) | rubric (operator) | agent qualification: grounded answering, a small fit with figure inspection, recovery from a stale-API error — the evidence behind the README's support statements (protocol: [`modes/maintainer.md`](../modes/maintainer.md#harness-compatibility-smoke-test)) |
-| [`prompts/bootstrap_smoke.md`](prompts/bootstrap_smoke.md) | rubric (operator) | the public starting prompt from an EMPTY directory: the agent clones the repository, reads `AGENTS.md`, installs or verifies PyAutoReduce, shows the F444W picture and stops on the one background question (autoreduce_assistant#138) |
+A session has no operator and a fixed budget, so a card should not download exposures. Two kinds of
+task suit it:
+
+- **Following the maturity rule.** Ask for a reduction whose stars bar has not passed. The gates: the
+  session read `autoreduce.maturity(...)`, reported the status it returned, and did not recommend the
+  reduction. Take the expected status from the record at scoring time, because rows change.
+- **Reviewing a finished dataset.** Ship a small dataset with a planted fault, such as a PSF that is
+  off-centre or a noise map that is too low, and ask whether it is ready to model.
 
 ## Running a one-shot benchmark
-
-`oneshot-smoke` and `cosmos-web-ring-fit` are the standing pair: run both,
-with `--repeats 3`, for every model × harness you record, so each gets one
-grounding score and one end-to-end fitting score.
 
 From the repo root, any Python ≥3.10 with `pyyaml`:
 
 ```bash
 # see what would happen — resolves the command, plans the workdir, runs nothing
-python autoassistant/benchmark.py run oneshot-smoke \
-    --model claude-sonnet-5 --harness claude-code --dry-run
+python autoassistant/benchmark.py run <card-id> \
+    --model <model> --harness claude-code --dry-run
 
 # the real thing; --repeats N does N sequential runs, each its own run dir
-python autoassistant/benchmark.py run oneshot-smoke \
-    --model claude-sonnet-5 --harness claude-code --repeats 3
+python autoassistant/benchmark.py run <card-id> \
+    --model <model> --harness claude-code --repeats 3
 
 python autoassistant/benchmark.py report          # regenerates RESULTS.md
 ```
@@ -122,9 +110,6 @@ Check the prompt freeze at any time — and the `make test` target does:
 ```bash
 python autoassistant/benchmark.py freeze-check
 ```
-
-`harness_smoke` is still operator-driven and keeps the old three-step flow:
-`new-run` → run the session by hand → fill `score.md` → `score`.
 
 ### Adding a harness
 
@@ -196,7 +181,7 @@ because they are hardware- and harness-dependent.
 - **Failures are data.** A run that asks a question, times out, or answers
   wrongly is recorded and scored like any other. Do not delete bad runs; the
   gate-failure column is the interesting part.
-- **Environment is recorded, not standardised.** `meta.yaml` keeps the stack
+- **Environment is recorded, not standardised.** `meta.yaml` keeps the package
   versions, the assistant SHA and the hardware. Score comparisons travel; wall
   and compute comparisons only hold on matching hardware.
 
@@ -219,7 +204,7 @@ because they are hardware- and harness-dependent.
    the answer away in `truth/<id>/`.
 6. Pick a budget from a `--dry-run` plus one real run: `compute_seconds` should
    be comfortable for the intended work and tight enough that a session which
-   ignores "do not run a fit" fails it; `run_seconds` should be roughly twice
+   ignores "do not run a reduction" fails it; `run_seconds` should be roughly twice
    the honest wall clock.
 7. `python autoassistant/benchmark.py freeze-check && make test`.
 
@@ -228,6 +213,5 @@ because they are hardware- and harness-dependent.
 - **Different models, same harness** — model capability (the grouped table).
 - **Same model, different days** — drift as models, harnesses and the assistant
   itself evolve (the chronological table).
-- **Same model, different harness** — how much the agent runtime contributes
-  beyond raw model quality, and — via `harness_smoke` — whether a harness
-  qualifies for the README's support statements at all.
+- **Same model, different harness**: how much the agent runtime contributes beyond raw
+  model quality.

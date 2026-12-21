@@ -1,0 +1,116 @@
+{
+  "_comment": "API baseline for autoreduce_assistant - see autoassistant/audit_skill_apis.py and skills/ar_audit_skill_apis.md. Regenerate with --write-baseline.",
+  "generated": "2026-12-21",
+  "versions": {
+    "autoreduce": "9999.0.0.dev0"
+  },
+  "api_surface": {
+    "autoreduce": {
+      "hash": "76ee64737ed1dd30fc8ae365ac83186f421da7d164a81771b39cddd736ecf4d3",
+      "n_symbols": 13,
+      "symbols": [
+        "TargetSpec",
+        "acquire",
+        "align",
+        "drizzle",
+        "instruments",
+        "maturity",
+        "noise",
+        "package",
+        "pipeline",
+        "psf",
+        "reduce_target",
+        "report",
+        "target"
+      ]
+    },
+    "autoreduce.instruments": {
+      "hash": "43093c43377409c78f0b396d3ea9e78d20380ebecab11c60abd5adc9b26cbff8",
+      "n_symbols": 27,
+      "symbols": [
+        "ACS_WFC",
+        "ALMA",
+        "InstrumentAdapter",
+        "LEGACY_SURVEYS",
+        "NIRC2_DETECTOR",
+        "NIRC2_NARROW",
+        "NIRC2_WIDE",
+        "NIRCAM_LW",
+        "NIRCAM_SW",
+        "PANSTARRS",
+        "SDSS",
+        "SurveyCutoutAdapter",
+        "VisibilityInstrumentAdapter",
+        "WFC3_IR",
+        "WFC3_UVIS",
+        "acs_wfc",
+        "adapter",
+        "alma",
+        "get",
+        "nirc2",
+        "nircam",
+        "nircam_adapter_for_filter",
+        "register",
+        "registered_keys",
+        "surveys",
+        "wfc3_ir",
+        "wfc3_uvis"
+      ]
+    },
+    "autoreduce.maturity": {
+      "hash": "a9ab5700639ee37c5d8bb64fd44db0eb796cecadf8f870fd0f2b868b4a4f50ff",
+      "n_symbols": 22,
+      "symbols": [
+        "BARS",
+        "BAR_LABELS",
+        "BAR_NUMBERS",
+        "Bar",
+        "INSTRUMENTS",
+        "MaturityRow",
+        "PRODUCTS",
+        "RECORD_PATH",
+        "REPRODUCTION_FIELDS",
+        "REVISION_PATTERN",
+        "SCHEMA_VERSION",
+        "STATUSES",
+        "VERDICT_LINE",
+        "decision_page_errors",
+        "load_record",
+        "maturity",
+        "missing_decision_pages",
+        "page_verdicts",
+        "render_banner",
+        "render_status_cell",
+        "rows_from",
+        "validate"
+      ]
+    },
+    "autoreduce.noise.rms": {
+      "hash": "3d5056bf5c8daffa9930549392e95dcbd96e7bae26df1968f94596add1996ae8",
+      "n_symbols": 12,
+      "symbols": [
+        "InsufficientBlankSkyError",
+        "MASKED_NOISE_VALUE",
+        "NOISE_CALIBRATIONS",
+        "assert_finite_within",
+        "blank_sky_mask",
+        "casertano_r",
+        "empirical_background_rms",
+        "mad_sigma",
+        "mask_isolated_bad_pixels",
+        "measure_background_scale",
+        "noise_map_from",
+        "noise_map_from_error"
+      ]
+    },
+    "autoreduce.validation": {
+      "hash": "789f5ec753aeb627ae9c866c9ff2e1484f053d3bd5356b9e3fbd9445620e0614",
+      "n_symbols": 3,
+      "symbols": [
+        "parity",
+        "registered_ratios",
+        "subpixel_offset"
+      ]
+    }
+  }
+}

@@ -10,7 +10,7 @@ Use this skill when work should be proposed upstream to
 `PyAutoLabs/autoreduce_assistant`, whether the user is working from a personal fork or from a
 collaborator clone with direct branch-push access.
 
-This is a **project-workflow** skill, not a data-reduction API skill. The output is a draft pull request
+This is a **project-workflow** skill, not a reduction skill. The output is a draft pull request
 against the upstream assistant repo, not a Python script.
 
 ## Step 1 — Confirm the scope
@@ -73,7 +73,7 @@ Inspect the current branch and its upstream tracking.
 
 - If the user is on `main`, `master`, or a branch tracking the upstream default branch, create a
   new feature branch.
-- Use a concise branch name like `codex/<description>` or `docs/<description>`.
+- Use a concise branch name like `feature/<description>` or `docs/<description>`.
 - If the user is already on a non-default feature branch that clearly belongs to their fork or the
   upstream collaborator repo, stay on it unless they ask to branch again.
 

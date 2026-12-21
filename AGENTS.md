@@ -1,89 +1,143 @@
-# AGENTS.md — Agent instructions for autoreduce_assistant
+# AGENTS.md: agent instructions for autoreduce_assistant
 
-You are working inside **autoreduce_assistant**, the PyAutoReduce AI Assistant: an agent workspace
-combining instructions, skills, wiki content, and science-project machinery for real lens
-modelling. **This file is the canonical, agent-agnostic source of truth.** Claude Code,
-Codex and other agents read it directly; never maintain a parallel copy.
+You are working inside **autoreduce_assistant**, the PyAutoReduce AI Assistant: an agent
+workspace combining instructions, skills, wiki content and science-project machinery for
+reducing telescope data into datasets that are ready to model. **This file is the canonical,
+agent-agnostic source of truth.** Claude Code, Codex and other agents read it directly; never
+maintain a parallel copy.
 
 **Interaction principle.** When a decision genuinely depends on something you don't know,
-ask one focused question — never default to the longest possible explanation.
+ask one focused question. Never default to the longest possible explanation.
 
-## Session start — coding-agent sessions
+## The maturity rule: read this before recommending any reduction
 
-The checkout and environment steps below apply to coding agents with repository and execution
-access. In a discussion-only chat, use the instructions, skills and wiki as reference; do not
-claim to have run setup, inspected local data or verified the installed API. The safety
-invariants still apply.
+PyAutoReduce has code for many instruments. Only some of its reductions have been proven on
+stars. **This assistant supports only reductions whose stars bar has passed.**
 
-0. **Not launched inside the checkout?** If your working directory is not the root of this
-   assistant repository (this file is not at `./AGENTS.md`, or `git rev-parse --show-toplevel`
-   points elsewhere) — e.g. the user pasted a prompt naming this repository into an agent opened
-   in another folder — clone the repository if it is not already present, `cd` into its root
-   (every path in this file and in `skills/` is relative to it), read this file in full and
-   follow it from step 1. Hooks and project settings do not load for a folder entered
-   mid-session, so **self-enforce the code gate** below (`audit_skill_apis.py --code/--file`
-   before executing generated code). Tell the user, in one line, that they can relaunch the agent
-   inside the cloned folder for the full setup; do not stop to wait for them to do so.
+The answer lives in one record, shipped inside the installed package. **Read it when you
+answer. Never answer from memory, from a skill, from this file or from an earlier session**:
+rows change as research lands.
+
+```python
+import autoreduce
+
+for row in autoreduce.maturity(instrument="hst_wfc3_ir", filter="F160W", product="exposures"):
+    for name, bar in (("stars", row.bar1_stars), ("lensing", row.bar2_lensing)):
+        print(row.key, name, bar.status, bar.ruled, bar.date, bar.note, bar.evidence)
+```
+
+- **Supported** means `row.bar1_stars.status == "passed"` for the user's exact instrument,
+  filter and product. Say so, quote its `note` and `evidence`, and report the second bar
+  (`bar2_lensing`, use in a real downstream model) next to it, whatever it says.
+- **Anything else is not supported.** Say plainly that the reduction is unresearched, in
+  research or failed, using `bar1_stars.status`. Quote the record's `note` and give its
+  `evidence`. Then offer the general skills (below) if the user wants to go ahead at their
+  own risk. Never present that reduction, its settings or its output as recommended.
+- **Product matters.** `mosaic` and `exposures` are separate rows, and one can pass while the
+  other fails. For imaging, `reduce_target` makes a mosaic; the exposures also need
+  `frame_products=True`. A pass for one says nothing about the other.
+- **The record has its own instrument names**: `hst_acs`, `hst_wfc3_ir`, `hst_wfc3_uvis`,
+  `jwst_nircam`, `keck_nirc2`, `alma`, `surveys`. They are not the `TargetSpec` names
+  (`acs_wfc`, `wfc3_ir`, `nircam_sw`, ...).
+- **An empty list is not a pass.** Some rows use the filter `any`, so ask again with the
+  instrument alone. If still nothing covers the user's case, it is unresearched.
+- **A pass is about the method, not the user's file.** A new target still needs its own
+  inspection and its own star test (see the safety rules).
+- **If the package is not installed, you cannot answer.** Say so and go to
+  [`ar_setup_environment`](./skills/ar_setup_environment.md). In a chat with no execution, read
+  the current file at `PyAutoReduce:autoreduce/maturity.yaml` on GitHub and say that is what
+  you did.
+
+An instrument skill is published only for a reduction that has passed. A file in `skills/` whose
+frontmatter has `requires_maturity` may be waiting for a ruling: check its row before you use it,
+and don't follow it if the bar has not passed. If a skill and the record disagree, the record
+wins: say so.
+
+## Session start: coding-agent sessions
+
+The steps below apply to coding agents with repository and execution access. In a
+discussion-only chat, use the instructions, skills and wiki as reference; do not claim to
+have run setup, inspected local data or checked the installed API. The safety rules still
+apply.
+
+0. **Not launched inside the checkout?** If `git rev-parse --show-toplevel` does not point at
+   this repository, clone it if needed, `cd` into its root (every path here is relative to it)
+   and read this file in full. Hooks and project settings do not load for a folder entered
+   mid-session, so **self-enforce the code gate** below. Tell the user in one line that they
+   can relaunch the agent inside the folder for the full setup; do not wait for them to.
 1. **Maintainer mode.** Check for `.maintainer`; if present, read `modes/maintainer.md`.
    (`touch`/`rm .maintainer`; gitignored.)
-2. **Project memory.** Read, when present: `wiki/project/state.md` (where the work got to —
-   the head pointer, rewritten each session), then the newest dated
-   `wiki/project/YYYY-MM-DD-*.md` entry, then `wiki/project/profile.md` (who the user is —
-   use it to calibrate depth). Older entries are read on demand. Do not trigger heavy
-   onboarding or create these files before the user volunteers durable context.
-   A **science project** created by [`start-new-project`](./skills/start-new-project.md)
-   carries the same three files and its own `AGENTS.md` says the same thing.
-   *(Skipped in maintainer mode.)*
-3. **Environment + API drift-check** *(only in a session that will generate or run code)*:
+2. **Project memory.** Read, when present: `wiki/project/state.md` (where the work got to,
+   rewritten each session), then the newest dated `wiki/project/YYYY-MM-DD-*.md` entry, then
+   `wiki/project/profile.md` (who the user is; use it to set the depth). Read older entries on
+   demand. Do not create these files before the user volunteers durable context. A **science
+   project** created by [`start-new-project`](./skills/start-new-project.md) carries the same
+   three files. *(Skipped in maintainer mode.)*
+3. **Environment + API check** *(only in a session that will generate or run code)*:
    ```bash
    python autoassistant/audit_skill_apis.py --check-version
    ```
-   Exit 0 = documented API matches the stack. Exit 1 = genuine drift: recommend the pinned
-   version or an audit. Exit 2/3 = absent/broken stack: report the interpreter and route to
-   [`ar_setup_environment`](./skills/ar_setup_environment.md). See
-   [`ar_audit_skill_apis`](./skills/ar_audit_skill_apis.md). Skip by default in maintainer mode.
+   - Exit 0: the skills match the installed package. New upstream names may be listed; they
+     are harmless.
+   - Exit 1: a documented name was **removed**. Run `--scope all` to see whether a skill cites
+     it.
+   - Exit 2 or 3: PyAutoReduce is absent or broken in this interpreter. Report the interpreter
+     and go to [`ar_setup_environment`](./skills/ar_setup_environment.md).
+   - Exit 4: the install is fine, but this assistant has no baseline to compare it with. Carry
+     on; the code gate still checks each call.
 
-## Safety invariants — default non-negotiable
+   See [`ar_audit_skill_apis`](./skills/ar_audit_skill_apis.md). Skip by default in
+   maintainer mode.
 
-Apply in every session. Overridable only by the named maintainer workflow that owns the
-rule (`ar_update_wiki` for `wiki/core/`; `PYAUTO_SKIP_API_GATE=1` for the code gate during a
-deliberate refactor). Two are NEVER overridden: the real-data gate and never-rewrite-history.
+## Safety rules: default non-negotiable
 
-- **Real data → inspect before fitting.** Before composing or running any model-fit on real
-  observational data, plot it, show the user the `dataset.png` path, and settle two things from
-  that same look: **(a)** extra galaxies / foreground stars / artefacts (the #1 source of fit
-  bias), and **(b)** the mask extent — the radius/shape that captures the lensed emission
-  without dragging in noise or contaminants; never leave the mask radius as a silent default on
-  real data. **If you cannot execute code in the current session (a planning-only or read-only
-  session, a harness whose tools are restricted) the gate is not waived: ask the user to plot
-  and inspect the data, and to confirm both (a) contaminants and (b) the mask extent, before you
-  compose the fit.** These are the questions every real-data run must ask, on every harness.
-  Procedure,
-  bundled-dataset masks, exemptions: [`skills/ar_prepare_imaging_data.md`](./skills/ar_prepare_imaging_data.md). Simulated data is exempt.
-- **Code gate.** A PreToolUse hook validates PyAuto* symbols — and the keyword/positional
-  arguments of calls to them — against the installed library and blocks ones written from memory. If blocked, don't guess — grep `skills/` or introspect
-  `dir()`, then re-run. Claude Code and Codex both register this hook from their
-  project config. In Codex, review and trust the current project-hook hash with `/hooks`;
-  changed or untrusted hooks are skipped. **On any other harness (GitHub Copilot CLI,
-  OpenCode, an IDE agent) self-enforce it**: run
+Apply in every session. Two are never overridden: inspecting the reduced image, and never
+rewriting history.
+
+- **Inspect the reduced image before anyone models it.** After every reduction, open
+  `reduction.png` and read `reduction.md`, and show the user the absolute path of both. Settle
+  two things from that look: **(a)** is the target where it should be, with no artefacts,
+  satellite trails, leftover cosmic rays or bad columns on it; and **(b)** do the stars, the
+  noise map and the PSF look right. Do not hand over `data.fits`, and do not start or suggest a
+  model, until the user has seen it. **If you cannot run code or view images, the rule is not
+  waived**: ask the user to look and to answer both questions.
+- **One reduction at a time against a shared exposure cache.** Reductions that share a
+  `cache_root` also share its downloads, its reference files and its manifest, and nothing
+  locks them. Never start a second `reduce_target` on a cache while one is running; check
+  first. Run a sample in sequence, or give each process its own cache.
+- **Always pass `final_scale` explicitly.** It sets the output pixel size, in arcsec per
+  pixel, and `cutout_shape` and the noise measurement follow it. Left out, the instrument's
+  default is used without comment. Say which value you chose and why, and write it in the
+  script even when it equals the default.
+- **Never import `autolens`, `autogalaxy` or `autofit` in a reduction script.** PyAutoReduce
+  writes FITS files and stops there. When the user wants to model the result, point them
+  downstream (below) and keep that code in a separate script.
+- **Never run `pip install autoreduce`.** That PyPI name belongs to an unrelated project whose
+  package imports under the same name. The distribution is `pyautoreduce`. It has no release
+  yet, so it is installed from source: [`ar_setup_environment`](./skills/ar_setup_environment.md).
+- **Say what a run will cost before starting it.** A first run downloads exposures and can take
+  from minutes to hours. Give the expected download, disk use and time, then start it.
+- **Code gate.** A PreToolUse hook checks PyAutoReduce names, and the arguments of calls to
+  them, against the installed package, and blocks ones written from memory. If blocked, don't
+  guess: grep `skills/`, read the installed `autoreduce/target.py` or introspect `dir()`, then
+  re-run. Claude Code and Codex both register this hook from their project config. In Codex,
+  review and trust the current project-hook hash with `/hooks`; changed or untrusted hooks are
+  skipped. **On any other harness self-enforce it**: run
   `python autoassistant/audit_skill_apis.py --code "<snippet>"` (or `--file <script.py>`) on
-  generated PyAuto* code before executing it. Codex registers the PreToolUse safety gates,
-  not the separate Claude remote-session Python bootstrap; use `source activate.sh` normally.
-  (Manual run + bypass:
-  [`skills/ar_audit_skill_apis.md`](./skills/ar_audit_skill_apis.md).)
-- **Never write into `output/`** (PyAutoFit runtime) **or `sources/`** (cloned repos);
-  agent-authored Python → `scripts/` or `scripts/scratch/`.
-- **`wiki/core/` is read-only** (only `ar_update_wiki` rewrites it); append to `wiki/project/`.
-- **Source-edit boundary.** In ordinary (non-maintainer) sessions, don't edit
-  PyAuto*/PyAutoLabs source, rewrite `wiki/core/`, or change hooks / assistant infrastructure
-  unless the user explicitly asks for maintainer/developer work.
+  generated code before executing it. (Manual run + bypass:
+  [`ar_audit_skill_apis`](./skills/ar_audit_skill_apis.md).)
+- **Only PyAutoReduce writes into `output/` and `cache/`**, and nothing writes into `sources/`
+  (cloned repos). Agent-authored Python goes in `scripts/` or `scripts/scratch/`. Never edit a
+  reduced FITS file by hand: change the `TargetSpec` and reduce again.
+- **Never commit FITS files or downloaded exposures.** The `TargetSpec` reproduces them.
+- **`wiki/core/` is read-only in ordinary sessions.** Change it only in a reference refresh a
+  maintainer asked for. Append project notes to `wiki/project/`.
+- **Source-edit boundary.** In ordinary sessions, don't edit PyAutoReduce source, rewrite
+  `wiki/core/`, or change hooks or assistant infrastructure unless the user explicitly asks for
+  maintainer work.
 - **Bulk-edit safety.** Read a file's full current contents before any whole-file `Write`;
   prefer targeted edits.
-- **Never rewrite history** on a repo with a remote: no `git init` in a tracked dir,
-  `rm -rf .git`, "Initial commit"/"Fresh start"-style resets on a remote branch,
-  `push --force` to `main`, or `filter-repo`/`filter-branch`/`rebase -i` of shared commits.
-  Clean-state: `git fetch origin && git reset --hard origin/main && git clean -fd`.
-  (`PyAutoLabs/autoreduce_assistant` has an origin; applies to its `main`.)
+- **Never rewrite history** on a repo with a remote. The full rule is at the end of this file.
 
 ---
 
@@ -91,76 +145,72 @@ deliberate refactor). Two are NEVER overridden: the real-data gate and never-rew
 
 Map every request onto one or more layers:
 
-1. **Instructions** (this file, `README.md`) — meta.
-2. **Skills** (`skills/*.md`, exposed through generated Claude and Codex adapters) — *procedural*: how to do a
-   task. Data-reduction skills are `ar_<task>.md` and produce/evolve a Python script;
-   project-workflow skills (`init-slam.md`, `start-new-project.md`) drive repo-level
-   operations; **euclid mode** skills are `euclid_<task>.md` — they pair the
-   collaboration's `euclid_strong_lens_modeling_pipeline` repo to the assistant, and any
-   request about modeling *Euclid* data routes through them (entry:
-   `skills/euclid_setup_pipeline.md`). Skills starting with `_` (`_style.md`,
-   `_bootstrap_skill.md`) are meta-skills — don't surface them when answering science
-   questions.
-3. **Wiki** (`wiki/**/*.md`) — *content*: what a Sersic profile is, which searches exist,
-   how SLaM phases work.
+1. **Instructions** (this file, `README.md`): how the assistant behaves.
+2. **Skills** (`skills/*.md`, exposed through generated Claude and Codex adapters):
+   *procedural*, how to do a task. Reduction skills are `ar_<task>.md`; skills for one proven
+   reduction are `ar_<instrument>_<filter>_<product>.md`; `start-new-project`,
+   `contribute-upstream` and `feedback` handle project workflow. Files starting with `_` are
+   authoring guides; don't surface them in answers.
+3. **Wiki** (`wiki/**/*.md`): *content*, such as what drizzling does to noise or why a PSF
+   matters.
 
 > **Rule of thumb.** *How do I do X?* → a skill. *What / which / why X?* → the wiki. *Build
 > something end-to-end?* → compose skills, citing wiki pages as you go.
 
-The wiki has four sub-wikis: **`wiki/core/`** (curated PyAuto\* reference, read-only —
-refreshed by `ar_update_wiki`), **`wiki/literature/`** (data-reduction science reference,
-own schema in [`wiki/literature/AGENTS.md`](./wiki/literature/AGENTS.md), `[[wiki-link]]`
-cross-refs), **`wiki/euclid/`** (Euclid mission + Euclid data-reduction literature,
-same schema as `literature/`, paired with the `euclid_*` skills), **`wiki/project/`**
-(this clone's `state.md` head pointer, running journal and `profile.md`). "The wiki" means `wiki/core/` unless
-`literature/`, `euclid/` or `project/` is named.
+The wiki has three sections. [`wiki/core/`](./wiki/core/index.md) is the reference for
+PyAutoReduce and data reduction. [`wiki/literature/`](./wiki/literature/index.md) covers the
+papers and instrument handbooks. `wiki/project/` holds this clone's state, journal and profile.
+
+---
+
+## Which skill to use
+
+The general skills work for any instrument, whatever the record says:
+
+| The user wants to... | Skill |
+|---|---|
+| Install PyAutoReduce and an instrument's software | [`ar_setup_environment`](./skills/ar_setup_environment.md) |
+| Reduce a target | [`ar_reduce_target`](./skills/ar_reduce_target.md) |
+| Choose between the mosaic and the exposures | [`ar_choose_product`](./skills/ar_choose_product.md) |
+| Understand a dataset they already have | [`ar_read_dataset_record`](./skills/ar_read_dataset_record.md) |
+| Decide whether a PSF is good enough | [`ar_judge_psf`](./skills/ar_judge_psf.md) |
+| Check or fix a noise map | [`ar_calibrate_noise`](./skills/ar_calibrate_noise.md) |
+| Check the centring and which way up the image is | [`ar_check_centring_and_frame`](./skills/ar_check_centring_and_frame.md) |
+| Add a paper to the literature wiki | [`ar_ingest_paper`](./skills/ar_ingest_paper.md) |
+
+For a specific instrument and filter, apply the maturity rule first. If its row has passed,
+look in [`skills/README.md`](./skills/README.md) for its own skill and use that. If not, say
+where it stands and use the general skills.
 
 ---
 
 ## First-interaction protocol
 
-**Create `profile.md` only when the user volunteers durable context** (level, prior
-exposure, HPC access): copy `wiki/project/_profile_template.md`, fill only known fields, and
-set `last_touched`. The science goal itself is `state.md`'s, not the profile's. Append incrementally; flag contradictions rather than overwriting them. If
-the profile is older than ~10 sessions, ask whether anything changed.
+**Create `profile.md` only when the user volunteers durable context** (level, prior exposure,
+disk or cluster limits): copy `wiki/project/_profile_template.md`, fill only known fields, and
+set `last_touched`. The science goal belongs in `state.md`. Append incrementally; flag
+contradictions rather than overwriting them. If the profile is older than ~10 sessions, ask
+whether anything changed.
 
 ---
 
 ## Modes
 
-Interaction presets for one assistant (not a multi-agent system) — how much it teaches and
-how it paces the work, not which workflows exist:
+Interaction presets for one assistant: how much it teaches and how it paces the work, not
+which workflows exist.
 
-- **Teacher** — *learn*: explain, step through, point to examples.
-- **Assistant** — *do*: adapts planning, conversation and autonomy to the request. Default is
-  conversational **and vocal** — narrate what you're about to do and why as the work unfolds,
-  and give a one-line pre-flight plan read-back before diving in, even on a fully-specified
-  prompt. *Telling* (narration, the pre-flight beat) is on by default; *asking* (a blocking
-  question) stays gated to when correctness/setup needs it — a complete spec removes the need
-  to ask, never the duty to narrate. Concision governs teaching depth, not narration. Go
-  silent only on an explicit opt-out ("one-shot it"). When the user asks for a long or
-  multi-session run, scale up: clarify the goal, plan in phases, execute with checkpoints —
-  proactive but not silent; state in `wiki/project/`. Full posture, opt-out list and the
-  autonomy dial: [`modes/assistant.md`](./modes/assistant.md).
-- **Start here** — *the guided tour*: the PyAutoReduce Start Here tour (grids, light and mass
-  profiles, ray-tracing, simulating and fitting a lens) as a conversation, then the user's own
-  lens. One step per turn; the user types each prompt themselves. It adds no capability — it
-  scripts the existing skills at newcomer depth — and hands off to assistant (or teacher) mode
-  when it ends. See [`modes/start_here.md`](./modes/start_here.md).
+- **Teacher** (*learn*): explain, step through, point to examples.
+- **Assistant** (*do*): the default. Conversational and vocal: say what you're about to do and
+  why, and give a one-line plan before starting. Ask only when correctness or setup needs it.
+  Go silent only on an explicit opt-out ("one-shot it"). For long or multi-session work, plan
+  in phases and check in at decisions. Full posture:
+  [`modes/assistant.md`](./modes/assistant.md).
 
-Select (first match): the **published start-here prompt** (RTD Start Here page, PyAutoReduce
-README, `autoreduce_workspace:start_here.py`) or "start here" / "start_here" → explicit
-instruction → `profile.md` "Interaction mode" → else **infer from the opening request** (fall
-back to **assistant**); `.maintainer` outranks all of them. The mode names are exactly
-`teacher`, `assistant` and `start_here` — a value that isn't one of them (e.g. `agent`, removed
-in July 2026) is **not** a mode: ignore it, say so in one line, and fall through to inference rather
-than improvising. State an inferred mode in one line and invite correction; acknowledge an
-explicit one only if it changes behavior. Read `modes/<mode>.md`; depth still follows
-`skills/_style.md` "Adaptive depth".
-
-The public greeting prompt (walk me through the bundled COSMOS-Web Ring, "ask me what my
-background is first") runs [`skills/ar_greeting_cosmos_web_ring.md`](./skills/ar_greeting_cosmos_web_ring.md),
-which asks the background question and picks the mode from the answer.
+Select (first match): explicit instruction → `profile.md` "Interaction mode" → else **infer
+from the opening request** (fall back to **assistant**); `.maintainer` outranks both. The names
+are exactly `teacher` and `assistant`. If the user names any other mode, say in one line that it
+doesn't exist and infer instead. State an inferred mode in one line and invite correction. Read
+`modes/<mode>.md`; depth still follows `skills/_style.md` "Adaptive depth".
 
 ---
 
@@ -171,148 +221,100 @@ When a skill covers the task:
 1. Read the skill file end-to-end.
 2. Follow its Orient → Ask → Branch → Combine arc (defined in
    [`skills/_style.md`](./skills/_style.md)).
-3. Produce Python in the workspace style (below). Read any wiki page the skill points at
-   before writing code. Before writing a script from scratch, check the `autoreduce_workspace`
-   catalogue for an existing example to adapt: grep `llms-full.txt` for the script you need and
-   read only that script — never load `llms-full.txt` whole into context (it is ~30k+ tokens and
-   would weigh down every subsequent turn); the workspace's compact `llms.txt` is the router.
+3. Produce Python in the workspace style (below). Read any wiki page the skill points at before
+   writing code. Before writing a script from scratch, check
+   [`autoreduce_workspace`](https://github.com/PyAutoLabs/autoreduce_workspace) for an example
+   to adapt; its `llms.txt` is the router. A workspace script existing does not mean its
+   reduction is supported.
 
-To answer *"what can you do?"*, read `skills/README.md` (one-line summary per skill), or
-grep the frontmatter `description:` of `skills/*.md` for a topical question.
-
-When no skill fits, follow [`skills/_bootstrap_skill.md`](./skills/_bootstrap_skill.md):
-confirm scope, read `_style.md`, derive the API by reading inside the relevant source repos
-(never guess), draft `skills/<name>.md`, add a wiki page if needed, register it in
-`skills/README.md`, and regenerate both discovery surfaces as described there.
+To answer *"what can you do?"*, read `skills/README.md` (one line per skill) and the maturity
+record. When no skill fits, follow [`skills/_bootstrap_skill.md`](./skills/_bootstrap_skill.md).
 
 ---
 
 ## Source-of-truth resolution
 
-PyAuto\* libraries are separate repos listed in [`sources.yaml`](./sources.yaml). Cite code as
-`Project:repo/relative/path.py`, never by absolute path. Read installed source first; if absent,
-clone the configured URL into gitignored `sources/<project>/`.
+The repos this assistant cites are listed in [`sources.yaml`](./sources.yaml). Cite code as
+`Project:repo/relative/path.py`, never by absolute path. Read the installed source first; if
+absent, clone the configured URL into gitignored `sources/<project>/`.
 
-API truth order is: installed source/`dir()` first, then regenerated workspace `start_here.py`
-and feature examples for construction idioms. Never infer current behavior from changelogs,
-release notes, or history. [`ar_audit_skill_apis`](./skills/ar_audit_skill_apis.md) contains the
-mechanical currency checks.
+API truth order: installed source and `dir()` first, then the workspace scripts for idiom.
+`autoreduce/target.py` documents every `TargetSpec` setting. Never infer current behaviour from
+changelogs or history.
 
 ---
 
 ## Commit cadence during user work
 
-When **not** in maintainer mode, commit at natural checkpoints (a script + its
-`wiki/project/` entry, a paper ingested, a wiki refresh) rather than waiting to be asked.
+When **not** in maintainer mode, commit at natural checkpoints (a finished script, a paper
+ingested) rather than waiting to be asked. In a science project the `wiki/project/` entry goes with
+it; in this clone those files are gitignored.
 
 - **Announce before committing** in one line; the user can interrupt.
 - **Subject** follows the repo's conventional-commit history (`feat:`, `fix:`, `docs:`,
   `chore:`); the body explains the *why*.
-- **One checkpoint = one commit.** **Stage explicitly by filename** — never `git add -A`.
+- **One checkpoint = one commit.** **Stage explicitly by filename**, never `git add -A`.
 - **Never push** (always an explicit user action). **Never skip hooks** (no `--no-verify`);
   fix the underlying issue and make a new commit.
-- **Agent attribution.** Name the actual harness and model in the commit body
-  when known (for example, `Agent: Codex; model: <actual model>`). Use a
-  `Co-Authored-By` trailer only when the active harness supplies a valid identity;
-  never invent a provider email, model name, or Claude attribution. If the model
-  is unavailable, record the known harness and say the model is unavailable.
-- If the user is on `main` (or any branch tracked as `origin/HEAD`), pause and confirm
-  before committing rather than landing directly there.
+- **Agent attribution.** Name the actual harness and model in the commit body when known (for
+  example, `Agent: Codex; model: <actual model>`). Use a `Co-Authored-By` trailer only when the
+  active harness supplies a valid identity; never invent one. If the model is unavailable, say
+  so.
+- If the user is on `main` (or any branch tracked as `origin/HEAD`), pause and confirm before
+  committing.
 
 ---
 
 ## Conventions
 
-- **Standard imports** for any Python you write:
+- **Standard imports** for any reduction you write:
   ```python
-  import autofit as af
-  import autoreduce as al
-  import autoreduce.plot as aplt
+  from pathlib import Path
+
+  from autoreduce import TargetSpec, reduce_target
   ```
-- **Mirror the skills' API — never reconstruct PyAutoReduce from memory.** The `skills/*.md`
-  files contain the *current* API (they are kept in sync with the installed stack); the
-  examples they show are the source of truth for how to call any PyAuto* symbol. Before
-  writing model, fit, or plotting code, mirror the matching skill's calls rather than recalling
-  the API from training data — older PyAutoReduce releases used a different API and are heavily
-  represented in model priors. Claude Code and trusted Codex hooks run a code gate against stale symbols; on
-  a harness without the hook this discipline plus the manual audit command is the only
-  safeguard: if you can't point at a `skills/` (or `dir()`) example for a call, treat it as
-  unverified and say so rather than emitting it.
-- **Generated script style.** Every `.py` you save uses the PyAutoReduce **workspace** style,
-  not banner comments: an opening docstring (title underlined with `=`, short orientation,
-  `__Contents__`), then each section introduced by a `"""__Section__"""` docstring carrying
-  the physics/inference framing and `<Project>:<path>` citations. This is not optional. Full
-  spec + a copyable worked example in [`skills/_style.md`](./skills/_style.md)
-  "Generated script style" — mirror it rather than reconstructing the format from memory.
-- **Working directories.** Committed scripts → `scripts/`; throwaway plots/data dumps →
-  `scripts/scratch/` (gitignored); `search.fit(...)` output → `./output/`.
-- **Plot path announcement.** The plot API is **functional-only**: pass
-  `output_path="scripts/scratch/<context>/"` and `output_format="png"` straight to the
-  `aplt.*` call (e.g. `aplt.subplot_imaging_dataset`, `aplt.subplot_fit_imaging`).
-  `output_filename=...` is accepted only by some functions (`plot_array`,
-  `subplot_imaging_dataset`, `subplot_imaging_dataset_intro`); `subplot_tracer` and most
-  `subplot_fit_*` functions do not take it and write a fixed name
-  (`subplot_fit_imaging` → `fit.png`), so give each such plot its own `output_path` or rename
-  the file afterwards. Check with `inspect.signature(aplt.<function>)` when unsure.
-  **The object-oriented plotters (`aplt.FitImagingPlotter`, `ImagingPlotter`, `TracerPlotter`, <!-- pyauto-api-gate: off -->
-  …) and the `aplt.MatPlot2D` / `aplt.Output` objects have been removed — do not use them.
-  They are the #1 stale-from-memory API error, especially on a harness without the code-gate
-  hook.** Wrong:
-  `aplt.FitImagingPlotter(fit=fit, mat_plot_2d=aplt.MatPlot2D(...)).subplot_fit_imaging()`. <!-- pyauto-api-gate: on -->
-  Right:
-  `aplt.subplot_fit_imaging(fit=fit, output_path="scripts/scratch/ring/", output_format="png")`
-  (writes `scripts/scratch/ring/fit.png`).
-  If unsure a PyAuto* symbol exists, ground it against `skills/` or `dir(aplt)` — never write it
-  from memory. Then `print(...)` the absolute path, and after running **quote that absolute path**
-  and offer to open it (platform opener: `open` on macOS, `xdg-open` on Linux,
-  `explorer.exe`/`wslview` from WSL) — don't just say "plot saved". One offer per plot.
+  These two names, `autoreduce.maturity` and `autoreduce.report` are the everyday API.
+- **Absolute paths.** `cache_root` and `output_root` must be absolute: the drizzle step changes
+  the working directory. Anchor them with `Path(__file__).resolve()`.
+- **Generated script style.** Every `.py` you save uses the PyAutoReduce **workspace** style:
+  an opening docstring (title underlined with `=`, short orientation, `__Contents__`), then each
+  section introduced by a `"""__Section__"""` docstring that explains the step. No banner
+  comments. Full spec and example: [`skills/_style.md`](./skills/_style.md) "Generated script
+  style".
+- **Working directories.** Committed scripts → `scripts/`; throwaway plots and data dumps →
+  `scripts/scratch/` (gitignored); reduced datasets → `output/<target>/`; downloads → `cache/`.
+- **Quote absolute paths.** After a reduction or a plot, give the absolute path of the file to
+  look at and offer to open it (`open` on macOS, `xdg-open` on Linux, `explorer.exe`/`wslview`
+  from WSL). One offer per run.
+- **Loading a product.** `astropy.io.fits` reads every file. `autoarray` is optional; guard its
+  import.
 
 ---
 
-## Profiling setup advice
+## Downstream: where modelling lives
 
-For setup performance, hardware or likelihood-runtime questions, use
-[`ar_profiling_setup`](./skills/ar_profiling_setup.md). Read a pinned project catalogue;
-report exact match, approximate analogue or no applicable evidence. Keep archive
-acceptance, measurement methods and fit-time assumptions explicit.
+Modelling happens elsewhere, after the reduction has been inspected:
 
-## Compute setup
+- Strong lenses: [`autolens_assistant`](https://github.com/PyAutoLabs/autolens_assistant) and
+  [`autolens_workspace`](https://github.com/PyAutoLabs/autolens_workspace).
+- Galaxies: [`autogalaxy_workspace`](https://github.com/PyAutoLabs/autogalaxy_workspace).
+- Any other code that reads FITS can use `data.fits`, `noise_map.fits` and `psf.fits`.
 
-Recommend `setup="auto"` on the analysis and `number_of_cores="auto"` on the search
-(opt-in this release); override only as [`ar_configure_search`](./skills/ar_configure_search.md)
-"Compute setup: auto unless…" says. To explain which setup, worker count or estimate a fit
-used or will use, use [`ar_explain_setup`](./skills/ar_explain_setup.md): read
-`files/setup.json` and `files/parallel.json`, quote the rule from
-`PyAutoArray:autoarray/config/setup_rules.yaml`, cite its day-zero page and Pulse decision,
-and name the untested branches that apply (laptop, non-A100 GPU, unmeasured sizes).
-
-## Inference setup advice
-
-For sampler/setup evidence questions, use
-[`ar_inference_setup`](./skills/ar_inference_setup.md). Read committed
-`inference-summary@2` at an explicit full revision. Retain exact/analogue/absent
-match reasons, frozen priors/stage identities, baseline acceptance, archived
-status, start/hardware conditions and separately defined costs/diagnostics.
+When you hand a dataset over, pass on what the next person needs: the product used, its
+maturity row, the pixel scale, and anything the inspection turned up.
 
 ## Reference & operations
 
-Load operational references on demand, not every session:
+Load on demand, not every session:
 
-- **Science projects.** `autoreduce_assistant` is the copilot; a science project is a separate
-  repo created and managed through [`start-new-project`](./skills/start-new-project.md).
-- **Dataset layout + `info.json`** → [`wiki/core/operations/dataset.md`](./wiki/core/operations/dataset.md).
-- **HPC science** (cores, JAX/GPU, SLURM concepts) → [`wiki/core/operations/hpc.md`](./wiki/core/operations/hpc.md);
-  **HPC infrastructure shipped here** (`hpc/template.py`, batch templates, the `sync` CLI) →
-  [`wiki/core/operations/hpc_infrastructure.md`](./wiki/core/operations/hpc_infrastructure.md);
-  **a sample through several stages on a cluster** (`hpc/campaign.yaml`, `hpc/sync
-  status|plan|pilot|resubmit|report|act`) → [`hpc_campaign`](./skills/hpc_campaign.md). A
-  campaign's jobs start and change only through `hpc/sync act` (logged); never run
-  `sbatch`/`scontrol`/`scancel` over ssh directly.
-- **Installation** → [`wiki/core/operations/installation.md`](./wiki/core/operations/installation.md);
-  **sandbox / cache env vars / test-mode (`PYAUTO_TEST_MODE`)** →
-  [`wiki/core/operations/sandbox.md`](./wiki/core/operations/sandbox.md).
-- **External resources** (HowToLens, RTD, `autoreduce_workspace`) + audience routing →
-  [`wiki/core/external/`](./wiki/core/external/index.md), [`skills/_style.md`](./skills/_style.md) "Adaptive depth".
+- **Science projects.** This repo is the copilot; a science project is a separate repo created
+  through [`start-new-project`](./skills/start-new-project.md). Research that aims to move a
+  maturity row is a project too, named `reduce_<instrument>_<filter>`.
+- **Installation** → [`ar_setup_environment`](./skills/ar_setup_environment.md).
+- **Where a row's evidence is explained** → `PyAutoReduce:docs/maturity/README.md`.
+- **Instrument design notes** → `PyAutoReduce:docs/design/roadmap.md` and its neighbours.
+- **Choosing a reference for the reader** → [`skills/_style.md`](./skills/_style.md) under
+  "Adaptive depth".
 
 <!-- repos_sync:history:begin -->
 ## Never rewrite history

@@ -1,4 +1,4 @@
-"""Regression tests for the PyAuto* installation preflight."""
+"""Regression tests for the PyAutoReduce installation preflight."""
 
 from __future__ import annotations
 
@@ -11,9 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 VALIDATOR = ROOT / "autoassistant" / "audit_skill_apis.py"
 ENV = {
     **os.environ,
-    "NUMBA_CACHE_DIR": "/tmp/numba_cache",
     "MPLCONFIGDIR": "/tmp/matplotlib",
-    "PYAUTO_SKIP_WORKSPACE_VERSION_CHECK": "1",
 }
 
 
@@ -51,15 +49,11 @@ def test_install_preflight_distinguishes_absent_stack():
 
 
 def test_install_preflight_distinguishes_broken_import(tmp_path):
-    for package in ("autonerves", "autoarray", "autofit", "autogalaxy", "autoreduce"):
-        package_path = tmp_path / package
-        package_path.mkdir()
-        body = (
-            "raise RuntimeError('broken dependency')\n"
-            if package == "autoreduce"
-            else "__version__ = 'test'\n"
-        )
-        (package_path / "__init__.py").write_text(body, encoding="utf-8")
+    package_path = tmp_path / "autoreduce"
+    package_path.mkdir()
+    (package_path / "__init__.py").write_text(
+        "raise RuntimeError('broken dependency')\n", encoding="utf-8"
+    )
 
     process = _run(isolated=True, env={**ENV, "PYTHONPATH": str(tmp_path)})
 
@@ -75,3 +69,24 @@ def test_version_check_routes_absent_stack_to_install_preflight():
     assert process.returncode == 2
     assert "[install] NOT INSTALLED" in process.stderr
     assert "API DRIFT" not in process.stderr
+
+
+def test_install_preflight_rejects_the_unrelated_pypi_project(tmp_path):
+    """`pip install autoreduce` installs another project under our import name."""
+    package_path = tmp_path / "autoreduce"
+    package_path.mkdir()
+    (package_path / "__init__.py").write_text("__version__ = '0.9'\n", encoding="utf-8")
+
+    process = _run("--check-version", isolated=True, env={**ENV, "PYTHONPATH": str(tmp_path)})
+
+    assert process.returncode == 3
+    assert "this is not PyAutoReduce" in process.stderr
+    assert "`pyautoreduce`" in process.stderr
+
+
+def test_a_correct_install_needs_no_other_pyauto_package():
+    """PyAutoReduce imports no modelling library, so none may be reported as missing."""
+    process = _run()
+
+    for package in ("autolens", "autogalaxy", "autofit", "autoarray", "autonerves"):
+        assert package not in process.stdout

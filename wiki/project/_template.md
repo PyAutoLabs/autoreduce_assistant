@@ -1,44 +1,38 @@
 ---
 date: YYYY-MM-DD
-title: <one-line title — what this entry is about>
-tags: [<dataset>, <profile>, <stage>, ...]
+title: <one-line title>
+tags: [<target>, <instrument>, <filter>, ...]
 ---
 
 # <Title>
 
 ## Context
 
-What prompted this work — the question we were trying to answer, the user's goal, or
-the upstream change that forced the change here. One paragraph.
+What prompted this work, and what the data is for. One paragraph.
 
 ## What I did
 
-Concrete actions taken in this session:
+Enough to redo the work from this entry alone:
 
-- Files touched (with paths, e.g. `scripts/imaging.py`, `config/priors/Sersic.yaml`).
-- Commands run (e.g. `python3 scripts/imaging.py --sample=slacs --dataset=slacs0737`).
-- Models composed / priors changed / pipelines added.
-- Skills invoked (e.g. `ar_build_imaging_model`, `ar_chain_searches`).
+- Scripts written or changed, with paths.
+- Exposures used, and any left out and why.
+- Settings that matter: `final_scale`, the product, the PSF route.
+- The maturity status of this kind of reduction, and the date it was read.
 
-Be specific enough that a future you / agent could redo the work from this entry alone.
+| Target | Command | Output folder | pyautoreduce version or commit |
+|---|---|---|---|
+| | | | |
+
+## Inspection
+
+What `reduction.png` and `reduction.md` showed: the target, the stars, the noise map, the PSF. Say who
+looked at it.
 
 ## Outcome
 
-The result. Numbers, log-likelihoods, posterior summaries, plots written. Open
-questions. What we now know that we didn't at the start.
-
-If a fit was run, name the output directory:
-
-```
-output/<sample>/<dataset>/<pipeline_stage>/<hash>/
-```
-
-If anything broke, capture the symptom and the root cause (not the fix — the fix is
-in the diff).
+What we now know that we didn't at the start. If something broke, give the symptom and the cause.
 
 ## Next
-
-Follow-ups, deferred items, suggested experiments. One bullet each, short.
 
 - [ ] <thing to try next>
 - [ ] <thing to verify>

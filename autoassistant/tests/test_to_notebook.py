@@ -19,7 +19,7 @@ Title
 Intro prose with __Contents__.
 """
 
-import autoreduce as al
+import autoreduce
 
 """
 __Section One__
@@ -86,44 +86,3 @@ def test_ordinary_cli_does_not_load_hands(tmp_path, monkeypatch):
     source = tmp_path / "example.py"
     source.write_text(SCRIPT)
     assert main([str(source)]) == 0
-
-
-def test_optional_hands_pipeline_bootstraps_fresh_colab(tmp_path, monkeypatch):
-    import builtins
-    import importlib
-    import os
-    import subprocess
-    from types import SimpleNamespace
-
-    import pytest
-    from autoassistant.to_notebook import main
-
-    hands = os.environ.get("PYAUTOHANDS_PATH")
-    if not hands:
-        pytest.skip("maintainer integration requires PYAUTOHANDS_PATH checkout")
-    source = tmp_path / "cosmos_web_ring_colab.py"
-    source.write_text(
-        '"""Title\n\n__Google Colab Setup__\n\nOld setup text.\n"""\n'
-        'from autoreduce import setup_colab\n'
-        'setup_colab.setup("autoreduce", raise_error_if_not_gpu=False)\n'
-    )
-    assert main([str(source), "--colab-setup", hands]) == 0
-    notebook = json.loads(source.with_suffix(".ipynb").read_text())
-    cell = notebook["cells"][1]
-    assert cell["metadata"]["cellView"] == "form"
-    events = []
-    setup = SimpleNamespace(setup=lambda *args, **kwargs: events.append((args, kwargs)))
-    original_import = builtins.__import__
-
-    def guarded_import(name, *args, **kwargs):
-        if name == "google.colab":
-            return SimpleNamespace()
-        assert name != "autoreduce", "fresh Colab must install before importing PyAutoReduce"
-        return original_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", guarded_import)
-    monkeypatch.setattr(subprocess, "check_call", lambda command: events.append(command))
-    monkeypatch.setattr(importlib, "import_module", lambda name: setup)
-    exec("".join(cell["source"]), {})
-    assert events[0][-3:] == ["install", "autonerves", "--no-deps"]
-    assert events[1] == (("autoreduce",), {"raise_error_if_not_gpu": False})

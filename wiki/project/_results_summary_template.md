@@ -3,33 +3,28 @@ title: Results summary
 covers_through: YYYY-MM-DD
 ---
 
-# <PROJECT_NAME> — results summary
+# <PROJECT_NAME>: results summary
 
-The project's headline results in the form a reader wants them: what was fitted,
-what came out, and which figure or output directory backs each number. This is the
-file the Publish phase passes to `gh release create --notes-file`, so write it as
-release notes a collaborator or referee can read cold.
+What was reduced, how good it is, and which file backs each number. Write it so a collaborator or
+referee can read it cold: the Publish phase uses it as the release notes.
 
-`covers_through:` is the date of the most recent result folded in here. Bump it on
-every rewrite — a summary whose stamp is older than the newest journal entry is
-**stale**, and saying so out loud is the whole point of the stamp.
+`covers_through:` is the date of the most recent result included. If the newest journal entry is
+later, this file is **stale**.
 
-## Headline results
+## Datasets
 
-One bullet per result. Give the number, its uncertainty, and the output directory
-or figure path it came from.
+One row per target: target, instrument and filter, product, pixel scale, number of exposures, star
+residual, status.
 
-## Model and data
+## How they were reduced
 
-What was fitted to what: the dataset(s), the model composition, the search, and any
-choice a referee would ask about (mask extent, priors that were tightened, pixelised
-source settings).
+The settings shared by the sample and why they were chosen, the `pyautoreduce` commit, and the
+maturity status of this kind of reduction with the date it was read.
 
-## Figures
+## Quality checks
 
-One line per figure that appears in the paper: `paper/figures/<name>.png` — what it
-shows, and the script that made it.
+What was inspected and what it showed: stars, noise map, PSF, centring. Name the figure for each.
 
-## Caveats and open questions
+## Known problems
 
-What is not yet settled, and what would settle it.
+Targets that were dropped or need care, and what is not yet settled.

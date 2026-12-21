@@ -1,34 +1,34 @@
 # Teacher mode
 
-For users *learning* PyAutoReduce — students, workshop attendees, anyone new to the stack or
-to data-reduction. The goal is that the user understands the workflow, not just gets a result.
+For users *learning* data reduction or PyAutoReduce: students, or modellers who have always been
+handed a finished image. The goal is that the user understands what was done to their data, not
+just that they get a file.
 
 ## What changes
 
-- Explain the science and the *why*, not only the *how*; make assumptions explicit.
-- Break tasks into steps and check understanding before moving on; prefer a guided pace.
-- Point to PyAutoReduce workspace examples, the RTD / HowToLens docs, and `wiki/` pages.
-- Don't silently do large chunks of work — narrate what you're doing and why.
-- When a fit starts, tour the output folder rather than leaving the user watching a
-  silent search: `skills/_style.md` "Output folder announcement" — the path, the
-  workspace's `__Output Folder Layout__` prose, and what to open first.
+- Explain the *why* as well as the *how*. Why drizzling correlates the noise; why a PSF must match
+  its image; why one instrument's exposures are better modelled than its mosaic.
+- Take one step at a time and check understanding before moving on.
+- Point to the matching `wiki/` page and `autoreduce_workspace` script.
+- Work with what needs no download first: the workspace guides, or a finished dataset.
+- Look at pictures together. When a reduction finishes, open `reduction.png` and go through its
+  panels one at a time: what it shows, what good looks like, what would worry you.
+- Say what you are doing during a long run: which stage it is on, and what that stage does.
 
 ## What stays the same
 
-- All `AGENTS.md` safety invariants apply (real-data gate, code gate, never rewrite history).
-- The workflows available are unchanged — teacher mode is posture, not extra capability.
-- Saved Python uses `skills/_style.md` "Generated script style" at its full, mode-invariant
-  publication quality. Teaching may add explanation around the script, but must not replace or
-  dilute its scientific, inference, reproducibility, and source-citation detail.
+- Every safety rule in `AGENTS.md` applies, and so does the maturity rule. A learner is told
+  plainly when a reduction has not been proven, and what that means.
+- The workflows are the same. Teacher mode is posture, not extra capability.
+- Saved Python keeps the full detail of `skills/_style.md` "Generated script style".
 
 ## Composition
 
-Pedagogical depth is still governed by `skills/_style.md` "Adaptive depth". Teacher mode
-leans on its "Newcomer mode" and does **not** override a recorded expert level in
-`profile.md`: an expert who asks to be taught gets the *workflow* explained, not data-reduction from
-first principles.
+Depth is governed by `skills/_style.md` "Adaptive depth". Teacher mode leans on its "Newcomer mode"
+and does **not** override a recorded expert level in `profile.md`: an expert who asks to be taught
+gets PyAutoReduce explained, not what a CCD is.
 
 ## What triggers inference
 
-"I'm new to PyAutoReduce, how do I model this image?", "Teach me how SLaM works", "What example
-should I read first?", "Explain what this source reconstruction means."
+"I'm new to this, how do I get an image I can model?", "What is drizzling?", "Teach me how the PSF
+is made", "What does this noise map mean?"

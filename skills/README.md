@@ -1,230 +1,74 @@
 # skills/
 
-Procedural how-to-do-X skills for the PyAuto\* data-reduction stack. Each skill is a single
-Markdown file with YAML frontmatter; the body teaches an agent (and through them, the
-user) how to write Python that accomplishes one data-reduction task.
+Each skill is one Markdown file that teaches an agent, and through it the user, one data-reduction task with
+PyAutoReduce. Skills say *how*. The [core wiki](../wiki/core/index.md) says *what* and *why*.
 
-Public skills are exposed through `.claude/skills/` symlinks and generated
-`.codex/skills/<repo>-<skill>/SKILL.md` adapters; the canonical files live here.
-Codex names use the repository name and skill name with underscores changed to
-hyphens, so shared skills from different assistants remain distinct. Helper files
-beginning with `_` and this index are not public skills.
+## Published skills
 
-After adding or renaming a public skill, run the shared Brain generator from the
-PyAutoLabs workspace (set `PYAUTO_BRAIN` to its checkout if using another layout):
+### Set up
+
+- [`ar_setup_environment.md`](./ar_setup_environment.md): install PyAutoReduce from source, with the extras
+  each telescope needs. Never `pip install autoreduce`.
+- [`ar_audit_skill_apis.md`](./ar_audit_skill_apis.md): check that these skills still match the installed
+  package.
+
+### Reduce
+
+- [`ar_choose_product.md`](./ar_choose_product.md): mosaic or individual exposures? Start here for "should I
+  drizzle?".
+- [`ar_reduce_target.md`](./ar_reduce_target.md): describe a target and reduce it.
+- [`ar_hst_wfc3_ir_f160w_exposures.md`](./ar_hst_wfc3_ir_f160w_exposures.md): Hubble WFC3/IR F160W, as
+  individual exposures. *Gated on the stars bar.*
+
+### Check
+
+- [`ar_read_dataset_record.md`](./ar_read_dataset_record.md): read how a dataset was made and what its warnings
+  mean.
+- [`ar_judge_psf.md`](./ar_judge_psf.md): test a PSF on stars, and choose a PSF route.
+- [`ar_calibrate_noise.md`](./ar_calibrate_noise.md): check the noise map against blank sky.
+- [`ar_check_centring_and_frame.md`](./ar_check_centring_and_frame.md): is the lens at the centre, and which way
+  up is the image?
+
+### Read and record
+
+- [`ar_ingest_paper.md`](./ar_ingest_paper.md): add a paper to the literature record.
+- [`start-new-project.md`](./start-new-project.md): start a separate science project.
+- [`feedback.md`](./feedback.md): draft feedback for the maintainers. Nothing is posted for you.
+- [`contribute-upstream.md`](./contribute-upstream.md): propose a change to this assistant.
+
+### For authors
+
+- [`_style.md`](./_style.md): the writing guide. Read it before you add or edit a skill.
+- [`_bootstrap_skill.md`](./_bootstrap_skill.md): how to write a skill for a task that has none.
+
+## How gating works
+
+A skill for one instrument, filter and product names the maturity bar it needs in its frontmatter, and it is
+published only while PyAutoReduce's maturity record says that bar has `passed`. A person decides each verdict.
+The general skills are always published, and check the record first. See
+[the maturity record](../wiki/core/concepts/maturity_record.md).
+
+```yaml
+requires_maturity: <instrument> <filter> <product> <bar>
+maturity_record: PyAutoReduce:autoreduce/maturity.yaml
+```
+
+## Waiting on a ruling
+
+- `ar_hst_acs_f814w_mosaic`: Hubble ACS F814W, as a mosaic. It is written but hidden, because the stars bar for
+  that row is not yet passed. **Don't use it or offer it.** For F814W, use `ar_choose_product` and
+  `ar_reduce_target`, and tell the user the status.
+
+## Conventions
+
+- Reduction skills are named `ar_<task>.md`. Project skills use plain names with hyphens. Files that start with
+  `_` are for authors and are never published.
+- Cite code and documents as `Project:path/from/its/root`, listed in [`../sources.yaml`](../sources.yaml).
+- Quote numbers from a cited file, never from memory.
+- After adding or renaming a skill, regenerate the discovery files from a PyAutoLabs workspace, and commit them
+  with the skill:
 
 ```bash
 bash "${PYAUTO_BRAIN:-organs/PyAutoBrain}/bin/install.sh" --write-project-discovery autoreduce_assistant
 bash "${PYAUTO_BRAIN:-organs/PyAutoBrain}/bin/install.sh" --check-project-discovery autoreduce_assistant
 ```
-
-Commit both generated discovery surfaces with the canonical skill. A standalone
-assistant checkout retains the committed adapters; regeneration requires the
-Brain checkout and registered workspace body map.
-
-## Conventions
-
-- File names use the `ar_<task>` convention for data-reduction-API skills, e.g. `ar_run_search.md`.
-- Project-workflow skills (repo-level operations, template manipulation) use a plain
-  kebab-case name, e.g. `init-slam.md`, `start-new-project.md`.
-- Domain-mode skills that pair an external pipeline repo to the assistant use that
-  domain as prefix — `euclid_<task>.md` for the Euclid pipeline (euclid mode).
-- Meta-skills (writing guide, bootstrap protocol) start with `_`.
-- Every data-reduction-API skill is **python-first**: the deliverable is a runnable `.py` script
-  + the understanding to evolve it. Project-workflow skills may instead drive `rsync`,
-  `cp`, or other repo-level operations.
-- Source citations use the project-name + repo-relative-path form,
-  e.g. `PyAutoFit:autofit/non_linear/search/nest/nautilus/`, resolved via
-  [`../sources.yaml`](../sources.yaml).
-- Wiki references use workspace-relative paths,
-  e.g. `wiki/core/concepts/non_linear_search.md`.
-
-## Feedback
-
-- [`feedback.md`](./feedback.md) — draft user-reviewed experience feedback with
-  `/feedback`, `/feedback retrospective <selected sources>` or `/feedback invite`.
-  No automatic posting or telemetry; the user submits to the Discussions hub.
-  This standalone copy is generated from Brain’s canonical feedback workflow.
-
-## Index
-
-Every skill below is a **complete recipe** unless marked `(stub)` — the stubs are gathered
-under "Pending — stubbed" at the end, with a queue of catalogued-but-unstubbed topics after
-them.
-
-### Greeting
-
-- [`ar_greeting_cosmos_web_ring.md`](./ar_greeting_cosmos_web_ring.md) — the public
-  starting prompt: show the JWST F444W COSMOS-Web Ring, explain it in plain words, ask the
-  reader's background (curious reader, student or researcher), then a picture-led tour of
-  the committed lens models (no inference) with a live fit as an opt-in.
-
-### Meta
-
-- [`_style.md`](./_style.md) — writing guide every skill is authored against. Read first
-  before adding or editing any skill.
-- [`_bootstrap_skill.md`](./_bootstrap_skill.md) — protocol for authoring a new skill on
-  demand when a user requests a capability not yet covered.
-
-### Profiling evidence
-
-- [`ar_profiling_setup.md`](./ar_profiling_setup.md) — query a pinned setup catalogue, cite exact records and distinguish matching configurations, analogues and absent evidence; no jobs or baseline acceptance.
-- [`ar_inference_setup.md`](./ar_inference_setup.md) — read pinned inference v2 setup/problem evidence with qualified matches, baseline/start/hardware/cost diagnostics and immutable citations; no jobs or sampler ranking.
-- [`ar_explain_setup.md`](./ar_explain_setup.md) — explain the compute setup, worker count and run-time estimate a fit used (`files/setup.json`, `files/parallel.json`) or will use (`al.estimate_runtime`): the rule sentence, its day-zero evidence and Pulse decision, and the untested branches that apply.
-
-### Setup & maintenance
-
-- [`ar_setup_environment.md`](./ar_setup_environment.md) — detect absent or broken PyAuto\*
-  environments, install via pip or editable clones when needed, configure caches, verify imports.
-- [`ar_update_wiki.md`](./ar_update_wiki.md) — refresh `wiki/core/` pages whose pinned
-  source commits have moved; surface new public APIs for review.
-- [`ar_audit_skill_apis.md`](./ar_audit_skill_apis.md) — verify every PyAuto\* symbol
-  cited in `skills/` and `wiki/core/api+stack/` resolves in the installed stack;
-  report stale references with suggested replacements.
-- [`ar_refresh_api_docs.md`](./ar_refresh_api_docs.md) — orchestrate a full maintenance
-  sweep across skill recipes, wiki API pages, and pinned-source drift after a PyAuto\*
-  upgrade or source refresh.
-- [`ar_refresh_colab_contexts.md`](./ar_refresh_colab_contexts.md) — refresh
-  `colab/contexts.yaml`, the map of which skills travel with which `autoreduce_workspace` /
-  HowToLens Colab notebook: run the coverage report, scan its gaps, open a PR.
-- [`ar_ingest_paper.md`](./ar_ingest_paper.md) — add a data-reduction paper (local PDF
-  or arxiv URL): project-local `wiki/project/bibliography.md` by default inside a science
-  project; shared `wiki/literature/` in the assistant clone or on explicit promotion.
-
-### Project workflow
-
-- [`start-new-project.md`](./start-new-project.md) — the single bridge to a standalone
-  **science project** and its full lifecycle (Create → Work → Collaborate → Publish):
-  scaffold a lean repo that copies the reproducible science and refers back to the assistant
-  for skills/wiki, run modelling with reproducibility manifests + the `wiki/project/` journal,
-  build collaborator summaries, and harden for an open-science release (CITATION/license/Zenodo).
-  Optional HPC folder.
-- [`contribute-upstream.md`](./contribute-upstream.md) — prepare a scoped change,
-  push it either to your collaborator branch on `PyAutoLabs/autoreduce_assistant`
-  or to your fork, and open a draft PR into `PyAutoLabs/autoreduce_assistant`.
-- [`init-slam.md`](./init-slam.md) — populate an empty `scripts/` folder with SLaM
-  pipeline script(s) copied from `autoreduce_workspace` and tailored to the chosen data
-  type.
-- [`hpc_campaign.md`](./hpc_campaign.md) — run a lens sample on an HPC cluster as a
-  campaign: one `hpc/campaign.yaml`, plan resources from evidence, pilot, submit (on your
-  go), check in on the digest, turn failures into approved resubmits, and report compute
-  and an energy/carbon estimate, all through `hpc/sync`.
-
-### Euclid mode (pipeline-paired)
-
-Skills pairing the collaboration's
-[`euclid_strong_lens_modeling_pipeline`](https://github.com/PyAutoLabs/euclid_strong_lens_modeling_pipeline)
-to the assistant; the paired literature context is the dedicated
-[`wiki/euclid/`](../wiki/euclid/index.md) sub-wiki.
-
-- [`euclid_setup_pipeline.md`](./euclid_setup_pipeline.md) — clone/install the pipeline,
-  the `dataset/<sample>/<dataset>/` layout, and the black-box `start_here.py` run.
-- [`euclid_prepare_data.md`](./euclid_prepare_data.md) — segmentation validation, binary
-  mask tuning, extra-galaxy masks/centres via the GUI tools, hand-assembling a dataset
-  folder.
-- [`euclid_model_lens.md`](./euclid_model_lens.md) — choose and run the staged
-  pipelines: initial MGE+SIE, Sersic photometry, lens-only subtraction, multi-waveband,
-  full SLaM.
-- [`euclid_workflow_products.md`](./euclid_workflow_products.md) — aggregate many fits
-  into .csv catalogues, .fits stacks, and one-line .png summaries via `workflow/`.
-- [`euclid_hpc_runs.md`](./euclid_hpc_runs.md) — `hpc/sync` configuration and the
-  SLURM batch-array templates for sample-scale runs.
-
-### Data preparation
-
-- [`ar_prepare_imaging_data.md`](./ar_prepare_imaging_data.md) — load and preprocess
-  FITS imaging, decide masking for real data, measure noise, prepare PSF.
-- [`ar_simulate_dataset.md`](./ar_simulate_dataset.md) — synthesise a lens dataset
-  (imaging or interferometer) from a ground-truth model.
-
-### Model building
-
-- [`ar_build_imaging_model.md`](./ar_build_imaging_model.md) — compose a `Tracer` from
-  light + mass profiles and wrap it in an `AnalysisImaging`.
-- [`ar_build_interferometer_model.md`](./ar_build_interferometer_model.md) — same, but
-  for visibility-plane data.
-- [`ar_custom_profile.md`](./ar_custom_profile.md) — write a new light or mass profile
-  subclass and register it for use in models.
-
-### Fitting
-
-- [`ar_configure_search.md`](./ar_configure_search.md) — pick and tune a non-linear
-  search (Nautilus, Dynesty, Emcee, Zeus, …) for your problem.
-- [`ar_run_search.md`](./ar_run_search.md) — execute `search.fit(model=..., analysis=...)`
-  and monitor convergence.
-- [`ar_chain_searches.md`](./ar_chain_searches.md) — sequence searches so a later phase
-  inherits priors from an earlier one.
-- [`ar_run_slam_pipeline.md`](./ar_run_slam_pipeline.md) — run a Source-Light-Mass
-  pipeline (the canonical automated data-reduction workflow).
-- [`ar_debug_fit_failure.md`](./ar_debug_fit_failure.md) — diagnose a fit that didn't
-  converge or produced unphysical results.
-
-### Results & visualisation
-
-- [`ar_load_results.md`](./ar_load_results.md) — load a completed fit's `Tracer`,
-  `Samples`, dataset and FITS products from its output folder.
-- [`ar_inspect_results_mcp.md`](./ar_inspect_results_mcp.md) — the read-only
-  results-inspector MCP server: browse fits, summaries, result images and bulk
-  subplot/FITS extraction from MCP clients without running Python (Claude
-  Desktop first).
-- [`ar_plot_tracer.md`](./ar_plot_tracer.md) — plot ray tracing, critical curves,
-  caustics, magnification maps.
-- [`ar_plot_fit_residuals.md`](./ar_plot_fit_residuals.md) — plot model image,
-  residuals, normalised residuals, chi-squared map.
-- [`ar_inspect_source_reconstruction.md`](./ar_inspect_source_reconstruction.md) —
-  inspect a pixelised inversion: regularisation, source-plane image, reconstruction
-  diagnostics.
-- [`ar_to_notebook.md`](./ar_to_notebook.md) — convert a generated narrative-docstring
-  script to a Jupyter notebook (docstrings → markdown cells, code → code cells) via the
-  stdlib-only `autoassistant/to_notebook.py`.
-
-### Pending — stubbed (need full recipes)
-
-Drafted as scaffolds during the 2026-05-22 coverage audit against
-`autoreduce_workspace/scripts/`. Each has frontmatter + Orient/Ask/Branch/Combine
-structure + `Further reading`; the `Branch` recipes are TODO markers. Fill in
-one at a time, paired with their companion wiki/core stub.
-
-**Data types and regimes**
-
-- [`ar_point_source.md`](./ar_point_source.md) (stub) — quasar / multi-image
-  position fits, flux ratios, point-source deblending.
-- [`ar_time_delay_cosmography.md`](./ar_time_delay_cosmography.md) (stub) — H0
-  from time-delay strong lenses.
-- [`ar_group_data-reduction.md`](./ar_group_data-reduction.md) (stub) — extra galaxies,
-  scaling-relation members.
-- [`ar_cluster_csv_api.md`](./ar_cluster_csv_api.md) (stub) — cluster-scale
-  CSV-driven model composition.
-- [`ar_multi_dataset.md`](./ar_multi_dataset.md) (stub) — joint imaging +
-  interferometer, multi-band, wavelength-dependent sources.
-- [`ar_weak_data-reduction.md`](./ar_weak_data-reduction.md) (stub) — shear catalogue fits
-  (`WeakDataset` / `AnalysisWeak`).
-- [`ar_datacube_modeling.md`](./ar_datacube_modeling.md) (stub) — interferometer
-  spectral cubes.
-
-**Dark-matter substructure**
-
-- [`ar_subhalo_detect.md`](./ar_subhalo_detect.md) (stub) — Bayesian-evidence
-  grid search for perturbing subhaloes.
-- [`ar_sensitivity_mapping.md`](./ar_sensitivity_mapping.md) (stub) — quantitative
-  detectability calibration.
-- [`ar_potential_correction.md`](./ar_potential_correction.md) — gravitational
-  imaging: pixelized corrections to the data-reduction potential (`al.pc`), reconstructed
-  jointly with the source, for substructure whose form you do not want to assume.
-
-**Advanced techniques**
-
-- [`ar_hierarchical_inference.md`](./ar_hierarchical_inference.md) (stub) —
-  population-level / graphical models, expectation propagation.
-- [`ar_aggregator_bulk_analysis.md`](./ar_aggregator_bulk_analysis.md) (stub) —
-  bulk operations across many completed fits, optional result database.
-- [`ar_adaptive_pixelization.md`](./ar_adaptive_pixelization.md) (stub) — adaptive
-  mesh + adaptive regularisation source reconstructions.
-- [`ar_mge_decomposition.md`](./ar_mge_decomposition.md) (stub) — Multi-Gaussian
-  Expansion workflows for lens / source.
-- [`ar_custom_analysis.md`](./ar_custom_analysis.md) (stub) — subclassing
-  `Analysis` to add custom likelihood terms.
-
-**Queue (catalogued, not yet stubbed):** `ar_multi_plane`, `ar_los_halos`,
-`ar_over_sampling`, `ar_workflow_outputs`, `ar_data_prep_interactive`,
-`ar_bayesian_model_comparison`.

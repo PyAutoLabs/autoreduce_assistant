@@ -1,157 +1,108 @@
 ---
 name: _bootstrap_skill
-description: Meta-skill the agent runs when a user requests a data-reduction capability that isn't covered by an existing skill. Walks through confirming scope, identifying source repos, reading the relevant API, drafting the new skill in the workspace house style, adding any missing wiki content, and registering the skill in the index. Use only when a genuinely new skill is needed — don't invoke for variants that an existing skill already handles.
+description: Meta-skill the agent runs when a user wants a data-reduction capability that no existing skill covers. Walks through confirming scope, checking the maturity record, reading the source, drafting the skill in house style, adding any missing wiki page and registering it. Use only when a genuinely new skill is needed, not for a variant an existing skill already handles.
 ---
 
-# Bootstrapping a new workspace skill
+# Writing a new skill
 
-When the user wants something this workspace can't already do, your job is to create a
-new skill that can do it, and to teach the user the underlying API along the way. This
-file is the protocol.
+Use this when the user wants something no skill covers. The result is:
 
-The output of running this skill is:
+- a new `skills/ar_<name>.md`, written against [`_style.md`](./_style.md);
+- an entry in `skills/README.md` and the generated Claude and Codex adapters;
+- a wiki page, if the concept has none;
+- a script in `scripts/` that shows the skill working on the user's data.
 
-- A new `skills/ar_<name>.md` file authored against `skills/_style.md`.
-- Generated Claude symlinks and Codex `SKILL.md` adapters pointing to that canonical file.
-- An updated `skills/README.md` entry.
-- Optionally, one or more new wiki pages the new skill links into.
-- A working `.py` script in `scripts/` that demonstrates the new skill on the user's data.
+## Step 1: confirm the scope
 
-## Step 1 — confirm scope with the user
+Restate the capability and agree it with the user. One task per skill; propose a split if there are
+two. Settle the instrument, filter and product, the user's depth, and what data you can test on.
 
-Before reading any code, restate the requested capability and confirm it with the user.
-Be explicit about what the skill will and won't do. A skill that tries to cover three
-different data-reduction tasks is worse than three small skills. If the request spans more than
-one task, propose a split and ask which to write first.
+## Step 2: check it is allowed
 
-Also confirm:
+**A skill for one reduction (`ar_<instrument>_<filter>_<product>`) needs a passed stars bar.** Read the
+record:
 
-- The data type (imaging, interferometer, point-source, multi-wavelength).
-- The user's depth (newcomer / API-newcomer / returning) — this changes the framing.
-- Whether they have an existing dataset to validate the skill on, or want a synthetic
-  one (in which case the new skill may chain into `ar_simulate_dataset`).
+```python
+import autoreduce
 
-## Step 2 — read the house style
-
-Read [`_style.md`](./_style.md) end-to-end. The new skill must match its conventions:
-Orient → Ask → Branch → Combine arc, four properties (science first, encourage reading,
-conversational, composes), python-first, source citations as `<Project>:<path>`.
-
-## Step 3 — identify source repos
-
-Open [`../sources.yaml`](../sources.yaml). Decide which projects the new skill needs to
-touch. Common patterns:
-
-- New profile / model object → `PyAutoGalaxy` + `PyAutoReduce`.
-- New non-linear search / inference feature → `PyAutoFit`.
-- New data structure (grid, mask, geometry) → `PyAutoArray`.
-- New configuration option → `PyAutoNerves` + the package whose config you're touching.
-
-If the new skill needs a repo not in `sources.yaml`, add it there first (with a `name`,
-`import`, `role`, and `git` URL) and tell the user what you added.
-
-## Step 4 — read inside the source repos
-
-You need real API knowledge, not guesses. Either:
-
-```bash
-python -c "import <package>, pathlib, inspect; print(pathlib.Path(inspect.getfile(<package>)).parent)"
+for row in autoreduce.maturity(instrument="hst_wfc3_ir", filter="F160W", product="exposures"):
+    print(row.key, row.bar1_stars.status, row.bar1_stars.note)
 ```
 
-…and read from the installed location, or clone the repo from its git URL into
-`./sources/<project>/` (gitignored) and read from there:
+If it has not passed, stop. Tell the user where it stands and use the general skills. If they want to
+help it pass, that is a research project: see "Reduction research" in
+[`start-new-project`](./start-new-project.md).
+
+A general skill (a check, a plot, a way of reading the outputs) needs no row, but must not imply that
+an unproven reduction is supported.
+
+## Step 3: read the source
+
+Read the installed package:
 
 ```bash
-mkdir -p sources && git clone <git_url_from_sources_yaml> sources/<project>
+python -c "import autoreduce, pathlib; print(pathlib.Path(autoreduce.__file__).parent)"
 ```
 
-Read the relevant module(s). Identify:
+If it is not installed, clone the repo named in [`../sources.yaml`](../sources.yaml) into the
+gitignored `sources/` folder. Where to look in PyAutoReduce:
 
-- The class(es) the new skill will instantiate or subclass.
-- Their constructor signatures and key methods.
-- Existing usage patterns in `<Project>/test_<package>/` (tests) or
-  `autoreduce_workspace/scripts/` (tutorials).
+| For | Read |
+|---|---|
+| Settings | `autoreduce/target.py` |
+| What an instrument supports | `autoreduce/instruments/` |
+| The order of the steps | `autoreduce/pipeline.py` |
+| PSF, noise | `autoreduce/psf/`, `autoreduce/noise/` |
+| Why it was designed this way | `docs/design/`, `docs/maturity/` |
 
-Take notes; quote signatures in the new skill where they matter.
+Then look for a workspace script that already does it (`autoreduce_workspace:llms.txt` is the router).
+Prefer the documented API. If the skill needs something private, say so to the user: the right fix may
+be a change to PyAutoReduce.
 
-## Step 5 — locate or draft the wiki page
+## Step 4: find or draft the wiki page
 
-For every concept the new skill teaches, identify the matching wiki page. If one exists,
-the skill will link to it (don't restate the wiki). If it doesn't exist, draft the wiki
-page in the same change.
+Link the page that explains the concept. If there is none, draft it in the format in
+[`../wiki/README.md`](../wiki/README.md). In an ordinary session `wiki/core/` is read-only, so ask the
+user before adding to it.
 
-A new wiki page has:
+## Step 5: write it
 
-- Frontmatter listing the `sources` (project + paths + pinned commit).
-- A short overview of the concept.
-- A table or list of the API surface (classes / functions / configs).
-- Links to ReadTheDocs or other primary references.
+Follow `_style.md`. The `name:` matches the filename. Recipes are complete and runnable, with
+`final_scale` explicit.
 
-See `wiki/README.md` for the wiki page template.
+## Step 6: test it
 
-## Step 6 — draft the skill
-
-Save the new skill at `skills/ar_<task>.md`. Follow `_style.md`:
-
-- Frontmatter `name:` matches the filename (without extension).
-- Frontmatter `description:` is one paragraph; a future agent must be able to decide
-  whether to activate this skill from the description alone.
-- Body uses Orient → Ask → Branch → Combine.
-- Python recipes are full, runnable snippets — not pseudocode.
-- Every code-aware concept cites `<Project>:<path>` and links to the wiki page.
-
-## Step 7 — register the skill
-
-Run the shared discovery generator from the PyAutoLabs workspace:
+Check the names, then run the user's script:
 
 ```bash
-bash "${PYAUTO_BRAIN:-organs/PyAutoBrain}/bin/install.sh" --write-project-discovery autoreduce_assistant
-bash "${PYAUTO_BRAIN:-organs/PyAutoBrain}/bin/install.sh" --check-project-discovery autoreduce_assistant
+python autoassistant/audit_skill_apis.py --file skills/ar_<name>.md
+python autoassistant/audit_skill_apis.py --file scripts/<script>.py
+python scripts/<script>.py
 ```
 
-Keep the flat skill file canonical. Commit both generated harness adapters; never
-maintain a separate copy of the instructions. `skills/README.md` documents names
-and standalone-checkout setup.
+If the script downloads exposures, agree the cost first. Don't ship a skill whose recipe has not run;
+if you could not run it, say so.
 
-Add a one-line entry under the appropriate category in `skills/README.md`.
+## Step 7: register it
 
-## Step 8 — verify
-
-Write the Python script the new skill recommends — for the user's actual data, in
-`scripts/`. Run it with:
+Add one line to [`skills/README.md`](./README.md). Then regenerate the adapters from a PyAutoLabs
+workspace that has PyAutoBrain:
 
 ```bash
-PYAUTO_TEST_MODE=1 NUMBA_CACHE_DIR=/tmp/numba_cache MPLCONFIGDIR=/tmp/matplotlib \
-  python scripts/<script>.py
+bash "$PYAUTO_BRAIN/bin/install.sh" --write-project-discovery autoreduce_assistant
+bash "$PYAUTO_BRAIN/bin/install.sh" --check-project-discovery autoreduce_assistant
 ```
 
-If it doesn't run, fix the skill. Don't ship a skill whose recipe doesn't execute.
+Without PyAutoBrain, leave the adapters alone and say in the pull request that they need
+regenerating. The skill still works when read directly.
 
-When it runs, tell the user:
+## Step 8: report
 
-- What the new skill is called and where it lives.
-- The path to the generated script.
-- What wiki pages were added or updated.
-- One or two natural next-step skills the user can chain into.
+Give the skill's name and path, the script and figure paths, any new wiki page, and what to do next.
+To share the skill, use [`contribute-upstream`](./contribute-upstream.md).
 
-## When NOT to bootstrap a new skill
+## When not to write one
 
-- The request is a small variant of an existing skill — extend the existing skill
-  instead.
-- The request is essentially "run this existing tutorial script for me" — point the
-  user at the existing script in `autoreduce_workspace` and the relevant wiki page, but
-  don't wrap it in a new skill.
-- The request requires source code we genuinely cannot read (closed-source dep, dead
-  link). Surface this to the user and don't fake it.
-
-## Agent procedural checklist (slim, for your sanity)
-
-1. Confirm scope with the user, propose a name.
-2. Read `_style.md`.
-3. Resolve source repos from `sources.yaml`; clone or import as needed.
-4. Read the relevant source. Take signature notes.
-5. Read or draft the matching wiki page(s).
-6. Write `skills/ar_<task>.md`.
-7. Regenerate and check both Claude and Codex adapters; add entry to `skills/README.md`.
-8. Generate the user-specific script in `scripts/`. Run it with `PYAUTO_TEST_MODE=1`.
-9. Report to the user: skill name, script path, new wiki pages, suggested chain.
+- An existing skill nearly covers it: extend that one.
+- The user only wants a workspace script run: help them run it.
+- You cannot read the source it depends on: say so.

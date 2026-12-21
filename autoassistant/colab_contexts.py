@@ -1,21 +1,17 @@
-"""Check `colab/contexts.yaml` and stamp this repository's own Colab notebooks with it.
+"""Check `colab/contexts.yaml` and stamp notebooks with it.
 
-`colab/contexts.yaml` maps workspace notebook paths to skills. At release time
-PyAutoHands (`autohands/build_util.py`, `inject_gemini_instructions`) assembles, for each
-generated notebook, the preface + core rules + mapped skills and writes them into the
-notebook's metadata as its Colab Gemini instruction (`metadata.colab.aiContexts` +
-`selectedAiContext`). Colab's Gemini cannot read this repository; the instruction is how
-the skills reach it.
+`colab/contexts.yaml` maps notebook paths to skills. The preface, the core rules and the
+mapped skills are assembled into one text and written into the notebook's metadata as its
+Colab Gemini instruction (`metadata.colab.aiContexts` + `selectedAiContext`). Colab's Gemini
+cannot read this repository; the instruction is how the skills reach it.
 
-This module is the assistant's side of that contract, self-contained (PyYAML + stdlib)
-because the assistant does not depend on PyAutoHands:
+autoreduce_workspace ships no notebooks today, so only ``check`` is in regular use.
 
-- ``check`` — every mapped skill exists, none is on the file's ``never_map`` list, and
-  every entry assembles to at most 20,000 characters. CI runs it on every PR
-  (``.github/workflows/colab-contexts.yml``), so a renamed skill or an over-long entry
-  fails here before it can fail a release.
-- ``apply`` — stamps one notebook, for notebooks this repository ships itself
-  (``docs/colab/``), keeping the file's JSON layout so the diff touches metadata only.
+- ``check``: every mapped skill exists, none is on the file's ``never_map`` list, and every
+  entry assembles to at most 20,000 characters. CI runs it on every PR
+  (``.github/workflows/colab-contexts.yml``).
+- ``apply``: stamps one notebook, keeping the file's JSON layout so the diff touches metadata
+  only.
 
 The assembly and the instruction id mirror PyAutoHands' ``assemble_gemini_context`` and
 ``gemini_context_id``; change both or neither.
@@ -23,8 +19,8 @@ The assembly and the instruction id mirror PyAutoHands' ``assemble_gemini_contex
 Usage:
 
     python -m autoassistant.colab_contexts check
-    python -m autoassistant.colab_contexts apply docs/colab/cosmos_web_ring_colab.ipynb \\
-        --name autoreduce_assistant/docs/colab/cosmos_web_ring_colab.ipynb
+    python -m autoassistant.colab_contexts apply noise_maps.ipynb \\
+        --name autoreduce_workspace/notebooks/guides/noise_maps.ipynb
 """
 
 from __future__ import annotations
@@ -44,7 +40,7 @@ _ID_URL = "https://github.com/PyAutoLabs/colab-gemini/{project}"
 
 # ``check`` sizes each entry with this stand-in notebook name, not the entry's glob: the
 # rules text embeds the real path, and a glob can be shorter than the paths it matches.
-# 240 characters is longer than any workspace notebook path (the longest today is ~110),
+# 240 characters is longer than any workspace path,
 # so an entry that passes here cannot fail the release's per-notebook cap on path length.
 _PROBE_NAME = "repository/" + "p" * (240 - len("repository/") - len(".ipynb")) + ".ipynb"
 

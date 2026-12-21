@@ -1,29 +1,27 @@
 #!/usr/bin/env python3
-"""PreToolUse(Bash) gate: validate PyAuto* API symbols before code runs.
+"""PreToolUse(Bash) gate: validate PyAutoReduce API symbols before code runs.
 
-Two recurring failures motivated this hook: a session generated `al.FitImagingPlotter`
-and `from autoarray.structures.arrays.kernel_2d import Kernel2D` from memory and ran them
-via `python3 -c "..."`, crashing on symbols that were renamed/removed long ago. The
-version drift-check could not catch them — the installed stack *matched* the pinned
-baseline, so it reported "clean". Nothing validated the code the agent actually ran.
-
-This hook closes that gap, independent of any version match:
+Agents write API calls from memory, and a name or a `TargetSpec` setting that does not
+exist only fails once the code runs. This hook checks the code first:
 
   1. Read the Bash command from stdin (`tool_input.command`).
-  2. Cheap pre-screen (no import): only proceed if the command runs Python AND a source
-     it would execute (a `-c` snippet, or a `.py` file argument on disk) contains a
-     PyAuto* alias-rooted symbol. Everything else is a silent allow — zero latency.
-  3. For each flagged source, run `autoassistant/audit_skill_apis.py --code/--file` using the SAME
-     interpreter the command would use, so symbols resolve against the exact stack.
-  4. If any symbol does not resolve, or a call passes arguments the installed signature
-     does not accept, DENY the call with the gate's report so the agent re-grounds
-     against the live API / skills. Otherwise allow.
+  2. Deny a `pip install autoreduce`. That PyPI name belongs to an unrelated project;
+     the distribution is `pyautoreduce`.
+  3. Cheap pre-screen (no import): only proceed if the command runs Python AND a source
+     it would execute (a `-c` snippet, or a `.py` file argument on disk) uses
+     `autoreduce`. Everything else is a silent allow, with no delay.
+  4. For each flagged source, run `autoassistant/audit_skill_apis.py --code/--file` using the SAME
+     interpreter the command would use, so symbols resolve against the exact install.
+  5. If any symbol does not resolve, a call passes arguments the installed signature
+     does not accept, or a reduction script imports a modelling library, DENY the call
+     with the gate's report so the agent re-grounds against the live API / skills.
+     Otherwise allow.
 
 Fail-open by design: any internal error (unparseable command, missing validator, etc.)
 allows the call — the gate must never block legitimate work because of its own bugs. A
-broken stack (validator exit 3: imports fail, e.g. the workspace version check) also
-fails open: the command will surface the same import error itself, and blocking it
-would conflate a broken environment with symbol drift.
+broken install (validator exit 3: imports fail) also fails open: the command will surface
+the same import error itself, and blocking it would conflate a broken environment with
+symbol drift.
 Escape hatch: set PYAUTO_SKIP_API_GATE=1 — in the hook's environment, or as a prefix on
 the command itself (`PYAUTO_SKIP_API_GATE=1 python …`); the hook process env is the
 session's, not the command's, so the prefix form is detected in the command text.
@@ -42,23 +40,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Alias-rooted symbol (`al.`, `aa.`, `aplt.`, `autoarray.` …) or the literal dead
-# kernel_2d module path. Mirrors ALIAS_TO_MODULE in autoassistant/audit_skill_apis.py.
-_ALIASES = (
-    "aplt",
-    "autonerves",
-    "autoarray",
-    "autofit",
-    "autogalaxy",
-    "autoreduce",
-    "al",
-    "aa",
-    "af",
-    "ag",
-)
+# A dotted symbol (`autoreduce.maturity`, `aa.Imaging`) or an import of a tracked package.
+# Mirrors ALIAS_TO_MODULE in autoassistant/audit_skill_apis.py.
+_ALIASES = ("autoreduce", "autoarray", "aa")
 SYMBOL_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(?:" + "|".join(_ALIASES) + r")\.[A-Za-z_]"
+    r"|\b(?:from|import)\s+(?:autoreduce|autoarray)\b"
 )
+PIP_RE = re.compile(r"(?:^|/)pip[0-9.]*$")
+# A requirement naming the unrelated PyPI project: bare, pinned or with extras.
+UNRELATED_RE = re.compile(r"autoreduce(?:[\[=<>~!;\s].*)?$", re.IGNORECASE)
 PYTHON_RE = re.compile(r"(?:^|/)python[0-9.]*$")
 
 # Files that legitimately mention stale symbols as regex patterns / docstring examples /
@@ -168,6 +159,22 @@ def _collect_sources(command: str, cwd: Path) -> list[tuple[str, str, str]]:
     return sources
 
 
+def _installs_unrelated_autoreduce(command: str) -> bool:
+    """True when a clause runs `pip install autoreduce` (or `python -m pip install ...`)."""
+    for tokens in _clauses(command):
+        pip = next((i for i, tok in enumerate(tokens) if PIP_RE.search(tok)), None)
+        if pip is None or "install" not in tokens[pip + 1 :]:
+            continue
+        # `echo pip install ...` and `grep "pip install"` do not run pip.
+        runs_pip = pip == 0 or all(
+            "=" in tok or PYTHON_RE.search(tok) or tok in ("-m", "sudo", "env")
+            for tok in tokens[:pip]
+        )
+        if runs_pip and any(UNRELATED_RE.match(tok) for tok in tokens[pip + 1 :]):
+            return True
+    return False
+
+
 def main() -> None:
     # Always consume stdin first: exiting before reading the harness's JSON would
     # leave it writing to a closed pipe.
@@ -192,6 +199,14 @@ def main() -> None:
     # command text itself.
     if re.search(r"\bPYAUTO_SKIP_API_GATE=1\b", command):
         _allow()
+
+    if "autoreduce" in command and _installs_unrelated_autoreduce(command):
+        _deny(
+            "Blocked: the PyPI name `autoreduce` belongs to an unrelated project. Install "
+            "PyAutoReduce from source instead: "
+            'pip install "pyautoreduce @ git+https://github.com/PyAutoLabs/PyAutoReduce". '
+            "See skills/ar_setup_environment.md."
+        )
 
     # Fast reject: not a Python invocation, or no PyAuto* symbol anywhere in the command.
     if "python" not in command or not _has_symbol(command):
@@ -233,13 +248,11 @@ def main() -> None:
 
     if reports:
         _deny(
-            "Blocked: PyAuto* API symbols that do not exist in the installed stack, or "
-            "calls with arguments their installed signature does not accept (the "
-            "Kernel2D/FitImagingPlotter-style stale-from-memory errors).\n\n"
+            "Blocked: PyAutoReduce code that will not work against the installed package.\n\n"
             + "\n\n".join(reports)
-            + "\n\nGround the call against the live API: grep skills/ for the task "
-            "(e.g. ar_load_results.md uses `aplt.subplot_fit_imaging(fit=fit)`), or "
-            "introspect `dir()` of the live module. Re-run once corrected. "
+            + "\n\nGround the call against the live API: grep skills/ for the task, read "
+            "`TargetSpec`'s fields in the installed autoreduce/target.py, or introspect "
+            "`dir()` of the live module. Re-run once corrected. "
             "Set PYAUTO_SKIP_API_GATE=1 to bypass intentionally."
         )
     _allow()
