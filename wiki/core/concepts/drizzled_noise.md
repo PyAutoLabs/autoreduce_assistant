@@ -11,6 +11,7 @@ sources:
       - scripts/guides/noise_maps.py
     pinned_commit: b0e6a33d15c8c2e8ea7adb0417d1cc157542c04f
 last_updated: 2026-12-21
+content_sha256: 2702e026274ef3d421196cf36e35cce13fca446d14ef6e6690ca0192803161f1
 ---
 
 # Noise in drizzled images

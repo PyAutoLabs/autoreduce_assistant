@@ -13,6 +13,7 @@ sources:
       - scripts/guides/fits_contract.py
     pinned_commit: b0e6a33d15c8c2e8ea7adb0417d1cc157542c04f
 last_updated: 2026-12-21
+content_sha256: 0b110ae8da6525c6e3f18eeea3e0069cfb1df619411033aac52e803da7ce6de7
 ---
 
 # Outputs and frames

@@ -12,6 +12,7 @@ sources:
       - scripts/hst_acs/psf.py
     pinned_commit: b0e6a33d15c8c2e8ea7adb0417d1cc157542c04f
 last_updated: 2026-12-21
+content_sha256: 90f791420d7c2d460078d2b092b588d19af763c861720bf3879d259c716d897f
 ---
 
 # PSF routes

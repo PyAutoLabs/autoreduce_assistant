@@ -8,6 +8,7 @@ sources:
       - docs/maturity/README.md
     pinned_commit: d52ceda7bbc3b0e04877fe4a01ba906a2af21ada
 last_updated: 2026-12-21
+content_sha256: 05f7185238ba5116c4618f11d77186c696d4fc5ea7a7fb156a9817ce7bbcbf28
 ---
 
 # The maturity record

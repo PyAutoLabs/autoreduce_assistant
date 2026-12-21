@@ -14,6 +14,7 @@ sources:
       - scripts/hst_acs/dials.py
     pinned_commit: b0e6a33d15c8c2e8ea7adb0417d1cc157542c04f
 last_updated: 2026-12-21
+content_sha256: cae04366c4152cd9521927b2b239087914c47828612611db3b305c5e22be1bc7
 ---
 
 # Undersampling and drizzling
