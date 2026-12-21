@@ -19,9 +19,10 @@ for row in autoreduce.maturity(instrument="hst_wfc3_ir"):
     print(row.filter, row.product, "| stars:", row.bar1_stars.label, "| lensing:", row.bar2_lensing.label)
 ```
 
-Match the product. The status in `reduction.md` is about the mosaic. The report in `frames/` gives no status,
-so look up the `exposures` row yourself. The two can have opposite verdicts: an F160W folder whose report says
-"failed" can hold good individual exposures.
+Match the product. The status in `reduction.md` is about the mosaic; the one in `frames/reduction.md` is about
+the individual exposures. A frame report written before 2026-12-21 gives no status, so look up the `exposures`
+row yourself. The two can have opposite verdicts: an F160W folder whose mosaic report says "failed" can hold
+good individual exposures.
 
 ## Look first, then read
 
