@@ -37,7 +37,7 @@ note for what changed. The limits below may be out of date by then.
 
 ## Reduce
 
-The defaults are the recommended settings. Save this in `scripts/`. It needs the `hst` extra.
+These are the default settings. Save this in `scripts/`. It needs the `hst` extra.
 
 ```python
 """
@@ -48,7 +48,7 @@ Combine the archive exposures into a mosaic for lens modelling, and test its PSF
 
 __Contents__
 
-- **Target:** The lens, with the recommended settings.
+- **Target:** The lens, with the default settings.
 - **Reduce:** One call.
 - **Checks:** Coverage, PSF width and stars.
 """

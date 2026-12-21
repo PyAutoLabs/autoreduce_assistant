@@ -22,7 +22,7 @@ rows change as research lands.
 import autoreduce
 
 for row in autoreduce.maturity(instrument="hst_wfc3_ir", filter="F160W", product="exposures"):
-    for name, bar in (("stars", row.bar1_stars), ("modelling", row.bar2_lensing)):
+    for name, bar in (("stars", row.bar1_stars), ("lensing", row.bar2_lensing)):
         print(row.key, name, bar.status, bar.ruled, bar.date, bar.note, bar.evidence)
 ```
 
@@ -48,8 +48,10 @@ for row in autoreduce.maturity(instrument="hst_wfc3_ir", filter="F160W", product
   the current file at `PyAutoReduce:autoreduce/maturity.yaml` on GitHub and say that is what
   you did.
 
-An instrument skill exists only for a reduction that has passed. If a skill and the record
-disagree, the record wins: say so.
+An instrument skill is published only for a reduction that has passed. A file in `skills/` whose
+frontmatter has `requires_maturity` may be waiting for a ruling: check its row before you use it,
+and don't follow it if the bar has not passed. If a skill and the record disagree, the record
+wins: say so.
 
 ## Session start: coding-agent sessions
 

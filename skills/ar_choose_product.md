@@ -24,21 +24,24 @@ If the record has verdicts for both products of the user's filter, that is most 
 
 - **One passed on stars and the other failed:** model the one that passed.
 - **A failed row:** don't recommend it for modelling, whatever settings the user has in mind.
-- **Nothing ruled:** use the test below, and say that the answer is yours and not the record's.
+- **Neither passed** (in research, failed or unresearched): recommend neither. Give the status and the note, then
+  use the test below if the user wants to go ahead at their own risk.
 
 Always give both bars. A product can pass on stars while lens models on it are still being tested.
 
-## Where things stand for two filters
+## What was measured for two filters
 
-Confirm these with the live record before you repeat them.
+This is evidence, not status. The live record decides what you recommend.
 
-- **WFC3/IR F160W: model the exposures.** The PSF is about 1.1 detector pixels wide. Bright stars typically
-  fit to 0.7% of their peak on the exposures, and are missed by 2.5% to 3.7% on the mosaic. Use the mosaic to
-  look at the lens, choose a mask and mark positions (`autoreduce_workspace:scripts/hst_wfc3_ir/start_here.py`).
-- **ACS F814W: still being tested, so recommend neither product yet.** The PSF is about 1.5 pixels wide. The
-  current write-up works with the mosaic. The exposures fit stars better, but ACS pixels are skewed on the sky
-  and PyAutoLens can't describe that yet, so positions near the lens would be wrong by up to about 0.12"
-  (`autoreduce_workspace:scripts/hst_acs/start_here.py`).
+- **WFC3/IR F160W.** The PSF is about 1.1 detector pixels wide. Bright stars typically fit to 0.7% of their peak
+  on the exposures, and are missed by 2.5% to 3.7% on the mosaic. Even when the exposures are modelled, use the
+  mosaic to look at the target, choose a mask and mark positions
+  (`autoreduce_workspace:scripts/hst_wfc3_ir/start_here.py`). The record's note may give a different range for
+  the mosaic, because it comes from other settings. Quote either one with its source.
+- **ACS F814W.** The PSF is about 1.5 pixels wide. The exposures fit stars better, but ACS pixels are skewed on
+  the sky and PyAutoLens can't describe that yet. Positions near the lens would be wrong by up to about 0.12"
+  (`autoreduce_workspace:scripts/hst_acs/start_here.py`). That page recommends the mosaic as the better of the
+  two for now. Unless the mosaic has passed in the record, call it a working choice and not a proven one.
 
 These don't carry over to other filters.
 

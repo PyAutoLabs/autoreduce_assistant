@@ -39,7 +39,8 @@ A first run downloads data and can take from ten minutes to an hour
 
 ## Write the script
 
-Save this in `scripts/` and adapt it. The values are the ACS example in
+Save this in `scripts/` and adapt it. It shows how the call works. It doesn't mean this reduction has
+passed: the maturity record says that. The values are the ACS example in
 `autoreduce_workspace:scripts/hst_acs/start_here.py`.
 
 ```python
