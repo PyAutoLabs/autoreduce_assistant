@@ -1,253 +1,143 @@
 ---
 name: start-new-project
-description: The single bridge from the assistant to a standalone science project, and the project's full lifecycle. Use when the user says "start a new project", "create a project", "set up a science project", "set up a paper repo", "share this analysis with collaborators", "continue a collaborator's project" (they forked/cloned one), "open-source the repo that goes with my paper", or "prepare this project for public release". Creates a separate, self-contained git repo for one analysis/paper that refers back to this assistant for skills and wiki, then carries it through Create → Work → Collaborate → Publish.
+description: Create and look after a standalone science project for data reduction. Use when the user says "start a new project", "set up a science project", "reduce my sample properly", "share this with collaborators", "continue a collaborator's project", "prepare this for public release", or wants to research a reduction that has not passed yet. Creates a separate git repo that refers back to this assistant for skills and wiki, then carries it through Create → Work → Collaborate → Publish. Not for reducing one target to try it out; use ar_reduce_target.
 user-invocable: true
 ---
 
 # Start New Project
 
-The single bridge between the assistant and a **science project**, and the skill that owns that
-project's whole lifecycle. There is no second science-project skill — this is it.
+> **`autoreduce_assistant` is the copilot; a science project is a separate repo.** You clone the
+> assistant once. Each study gets its own repository, holding its targets, scripts, figures and a
+> `wiki/project/` journal. For skills and reference pages it **refers back** to the assistant, so there
+> is one copy of them. Trying out a single target can happen inside the assistant clone.
 
-## Assistant vs science project
+There are two kinds of project:
 
-> **`autoreduce_assistant` is the copilot; a science project is a separate repo.** This repo is
-> the assistant you clone once — its skills, wiki, and tooling. Your actual science lives in a
-> **science project**: a separate, self-contained git repo for one analysis or paper, created
-> by `start-new-project`. The project holds your data, config, scripts, results, and a
-> `wiki/project/` journal; for the assistant's *skills and reference wiki* it **refers back to
-> this `autoreduce_assistant` clone** (cloning it on demand if absent), so there's one source of
-> truth and no drift. Quick exploration can happen inside this clone (e.g. the bundled-dataset
-> README examples); a real analysis headed for a paper gets its own project.
+- **A sample project** reduces data for some other science. Name it for that science, for example
+  `dwarf_galaxies_f160w`.
+- **A reduction research project** asks whether a kind of reduction is good enough to trust. Name it
+  `reduce_<instrument>_<filter>`, using the record's instrument name: `reduce_jwst_nircam_f150w`. See
+  "Reduction research" below.
 
-The project copies only what's needed to **reproduce the science** (`config/`, `activate.sh`,
-`scripts/`, `dataset/`, `results/`, `hpc/`) — not the copilot's brain (`skills/`, `wiki/core/`,
-`wiki/literature/`, `autoassistant/`, `modes/`), which it refers back to. This keeps the
-published paper repo clean: a reviewer cloning it sees the analysis, not the whole assistant.
-
-## Lifecycle
-
-**Create → Work → Collaborate → Publish.** Create runs now; the later phases are invoked on
-demand as the project matures. Match the user's intent to a phase and do only that phase.
+Match the user's request to a phase and do only that phase.
 
 ---
 
-## Phase 1 — Create
+## Phase 1: Create
 
-### 0. Environment discovery — run before asking setup questions
+### 0. Look before you ask
 
-Any step that needs identity or infrastructure values (name/ORCID for `project.yaml` +
-`CITATION.cff`, GitHub owner at step 6 / Collaborate, HPC alias for the `hpc/` step)
-**discovers before it asks**. Precedence: the user's current instruction → project
-configuration (`project.yaml`, `hpc/sync.conf`, `wiki/project/profile.md`) → detected
-standard-tool state → ask one focused question.
+Find what you can, read-only, and never store or print credentials: `git config user.name` and
+`user.email`, `gh auth status`, and `wiki/project/profile.md`. Say what you found in one line so the
+user can correct it. With several GitHub accounts, ask which.
 
-Detect from standard tools (read-only; never store, echo, or copy credentials):
+### 1. Ask
 
-- Git identity: `git config user.name` / `git config user.email`.
-- GitHub account + auth: `gh auth status`; default owner via `gh api user --jq .login`.
-- SSH host aliases (candidate HPC targets): `grep -E '^Host ' ~/.ssh/config` (skip quietly
-  if absent or unreadable).
-- The assistant profile (`wiki/project/profile.md`) and, inside a project, its `project.yaml`.
+- **Name.** Short, lower case, created *outside* this clone. Suggest one of the forms above.
+- **Goal.** One or two sentences: what the data is for.
+- **Targets.** Names and coordinates, instrument, filter and product. They can be added later.
+- **Where downloads go.** Exposures are large. Agree a cache folder with enough space; it can sit
+  outside the project.
 
-When a detected value is used, say so in one line ("using GitHub owner `X` from `gh auth` —
-correct?") so the user can override; when nothing is detected, ask. State where an accepted
-value will be recorded (`project.yaml`, `profile.md`, or `hpc/sync.conf` — secrets only ever
-live in `~/.ssh/config` / `gh auth`). Standard tools stay authoritative for authentication
-and account selection: with multiple accounts, clusters, or SSH aliases detected, ask which
-to use — never assume one global default. This is a lightweight preflight, not an onboarding
-form: detect, state, confirm, move on. (A machine-local defaults file for non-secret values
-is deliberately deferred until real multi-project usage shows which values recur.)
+### 2. Read the maturity record
 
-### 1. Name
-> **What should this project be called?** (folder name, created at `<NEW_PROJECT>/` *outside*
-> this assistant clone; short and descriptive, e.g. `slacs_subhalo`, `euclid_pilot`.)
+For each instrument, filter and product, follow the maturity rule in the assistant's `AGENTS.md`. Tell
+the user where each one stands before any of it is scaffolded, and write the answer and its date into
+`state.md`. If a reduction has not passed, say what that means for their science: they can still
+reduce the data, but they must test it on stars themselves, and must not describe it as validated.
 
-Store as `PROJECT_NAME`.
+### 3. Scaffold
 
-### 2. Description
-> **One or two sentences on the project's scientific goal.** Written into the project's
-> `AGENTS.md`, `project.yaml`, and the "Science goal" section of `wiki/project/state.md`.
+Create the folder. **Do not copy the assistant.**
 
-Store as `PROJECT_DESCRIPTION`.
-
-### 3. Datasets
-> **Datasets to include?** In a project they live under `dataset/<sample>/<dataset_name>/`
-> (`<sample>` a grouping dir, e.g. `imaging/`); each needs at least `data.fits`,
-> `noise_map.fits`, `info.json` (see `wiki/core/operations/dataset.md`). Point me at paths to
-> copy, or skip and add later.
-
-> **The folder is `dataset/` — never `data/`. Be pedantic about this.** It is
-> `dataset/` everywhere in the PyAuto workspace convention: this assistant clone, every
-> `autoreduce_workspace` example, `PyAutoReduce`'s scripts/docs, and the `--sample`/`--dataset`
-> CLI idiom (`dataset/<sample>/<dataset_name>/`). A project that uses `data/` silently
-> diverges — scripts, `hpc/sync`'s `DATA_DIRS`, and anything copied from the workspace all
-> assume `dataset/`, so the mismatch surfaces later as "why did nothing sync / why can't the
-> script find the dataset". Do not "improve" on the name, and do not accept `data/` from an
-> existing project without flagging it. (Note `project.yaml`'s `data:` *key* is a different
-> thing — a metadata block, not the folder; leave it as `data:`.)
-
-### 4. Modeling scripts
-> **Modeling scripts?** They live in `scripts/`, normally adapted from `autoreduce_workspace`.
-> Point me at files, describe the science case so I can scan a workspace (use the Explore
-> agent), or skip and use `/init-slam` later.
-
-### 5. Scaffold the project (thin, refer-back — replaces the old whole-assistant rsync)
-
-Create `<NEW_PROJECT>/` and populate it. **Do not `rsync` the assistant.** Copy only the
-reproducible-science subset; generate the thin assistant layer; refer back for everything else.
-
-**Copy from the assistant into the project** (the science needs these to run):
-- `config/` (PyAutoNerves YAML — required: pipelines `conf.instance.push(config, output)`)
-- `activate.sh` (sourced locally and by HPC batch scripts)
-- `scripts/` (the chosen pipeline(s), or empty + `/init-slam` later)
-- datasets (Step 3) into `dataset/<sample>/...` — **`dataset/`, not `data/`** (workspace
-  convention; see the pedantic note in Step 3). The project's tracked-by-README dataset tree —
-  see the `.gitignore` below and the Publish gate, which audits `git ls-files dataset/`
-
-**Generate the lean project tree:**
 ```
-<NEW_PROJECT>/
-  README.md                 # front door: reproduce + continue-this-work (template below)
-  AGENTS.md                 # thin: project context + refer-back + locate rule (below)
-  CLAUDE.md                 # one-line `@AGENTS.md` stub
-  .claude/settings.json     # PyAuto* API code-gate via refer-back (below)
-  project.yaml              # minimal manifest incl. assistant_ref (below)
-  config/  activate.sh  scripts/        # copied above
-  dataset/  (datasets — `dataset/`, NEVER `data/`; workspace convention)
-  results/{figures,tables}/.gitkeep             # figures/tables TRACKED
-  paper/{figures,tables}/.gitkeep
-  wiki/project/             # memory — copy the five templates + README, then generate
-                            #   state.md, results_summary.md, profile.md, bibliography.md
-                            #   (below). state.md is what a fresh session reads first.
-  wiki/project/findings/    # copy findings/README.md; one file per finding (template
-                            #   _finding_template.md), shown on the results site
-  environment.yml  CITATION.cff  .gitignore  .gitattributes
+<PROJECT>/
+  README.md                 # what it is and how to reproduce it (below)
+  AGENTS.md                 # project context + refer-back (below)
+  CLAUDE.md                 # one line: @AGENTS.md
+  .claude/settings.json     # the code gate, through the assistant (below)
+  project.yaml              # what this is and which assistant made it (below)
+  activate.sh               # copied from the assistant
+  requirements.txt          # pyautoreduce pinned to a commit (below)
+  targets/<target>.yaml     # one TargetSpec per target
+  scripts/                  # reduction scripts
+  results/{figures,tables}/.gitkeep
+  wiki/project/             # the templates and README, copied; plus state.md, profile.md,
+                            #   results_summary.md, bibliography.md, findings/
+  CITATION.cff  .gitignore  .gitattributes
 ```
 
-**Never copy** `skills/`, `wiki/core/`, `wiki/literature/`, `autoassistant/`, `modes/`,
-`.maintainer`, `.pytest_cache/`, `version.txt` — the project refers back for those.
+`cache/` and `output/` appear when a reduction runs, and are gitignored.
 
-**Thin `AGENTS.md`** (generate; `CLAUDE.md` is the `@AGENTS.md` stub below, so every tool
-inherits it):
+**`targets/<target>.yaml`** is the `TargetSpec`, loaded with `TargetSpec.from_yaml`. It makes the FITS
+files reproducible, so it is committed and they are not. Always include `final_scale`.
+
+**`AGENTS.md`**:
+
 ```markdown
-# <PROJECT_NAME> — science project
+# <PROJECT>: science project
 
-<PROJECT_DESCRIPTION>
+<GOAL>
 
-This is a science project created with autoreduce_assistant. The assistant is the copilot; this
-repo is the science. It copies what's needed to reproduce the analysis and **refers back** to
-the assistant for skills and reference wiki.
+This is a science project created with autoreduce_assistant. It holds what is needed to reproduce the
+reductions, and refers back to the assistant for skills and reference pages.
 
-## Session start — do this first, every session
+## Session start
 
-Before answering anything, read, in this order:
+Read, in this order: `wiki/project/state.md`, the newest dated `wiki/project/` entry, then
+`wiki/project/profile.md`. Say in one line where the project stands and what comes next.
 
-1. `wiki/project/state.md` — where the project got to and what is in flight. This is the
-   head pointer; it is rewritten each session, so it is current by construction.
-2. The newest dated `wiki/project/YYYY-MM-DD-*.md` entry (`ls wiki/project/ | sort | tail -1`)
-   — what the last session actually did.
-3. `wiki/project/profile.md` — who you are working with, and their HPC access and
-   automation preferences.
+## The assistant
 
-Then say in one line where the project stands and what the obvious next step is. Older
-journal entries are read on demand (grep for a dataset, profile or output-dir name), not
-up front.
-
-## The assistant (skills + wiki)
-Resolve the assistant clone, in order: `$AUTOREDUCE_ASSISTANT` → sibling `../autoreduce_assistant`
-→ else clone `https://github.com/PyAutoLabs/autoreduce_assistant` into `sources/autoreduce_assistant/`
-(gitignored). Read its `AGENTS.md` and follow its constitution (safety invariants, conventions,
-modes); use its `skills/` and `wiki/` as the how-to and reference.
-After resolving, compare the clone's commit to `project.yaml`'s `assistant_ref.commit`; if they
-differ, mention the provenance drift and offer to re-pin — never block on it and never check
-out the pinned commit.
+Find the assistant clone: `$AUTOREDUCE_ASSISTANT`, then `../autoreduce_assistant`, then clone
+`https://github.com/PyAutoLabs/autoreduce_assistant` into the gitignored `sources/`. Read its
+`AGENTS.md` and follow it, above all the maturity rule and the safety rules. Use its `skills/` and
+`wiki/`. If its commit differs from `assistant_ref.commit` in `project.yaml`, mention it once and offer
+to update the record. Never block on it.
 
 ## Code gate
-This project ships the assistant's PyAuto* **API code-gate** (`.claude/settings.json`): before
-Bash runs generated PyAuto* code, a hook resolves the assistant (same order as above) and
-validates the symbols against the installed stack, denying code written from memory. It fails
-open if no assistant clone is found. Only Claude Code runs `.claude/` hooks — on any other
-harness (Codex, GitHub Copilot CLI, OpenCode), self-enforce it: run
-`python <resolved-assistant>/autoassistant/audit_skill_apis.py --code "<snippet>"` (or
-`--file <script.py>`) on generated PyAuto* code before executing it; never guess symbols.
+
+`.claude/settings.json` runs the assistant's check on PyAutoReduce code before it executes. Other
+agents run it themselves:
+`python <assistant>/autoassistant/audit_skill_apis.py --file <script.py>`.
 
 ## This project
-- Context / decisions / results: `wiki/project/` (dated journal + `profile.md`).
-- Literature: general data-reduction concepts → the assistant's shared `wiki/literature/`
-  (refer-back); papers specific to this analysis → `wiki/project/bibliography.md`.
-  Promotion upstream is deliberate, via `ar_ingest_paper` from the assistant clone.
-- Toolchain provenance: `project.yaml` (`assistant_ref`); what a given run actually used is
-  recorded in that day's journal entry.
-- Reproducibility: every meaningful run gets a row in its journal entry's run table
-  (command, seed, output dir, package versions) — that table **is** the run record.
-- End of session: write the journal entry **and rewrite `wiki/project/state.md`**. The entry
-  is not finished until `state.md` describes the project after it.
+
+- One reduction at a time against the shared cache.
+- Nobody models a dataset until its `reduction.png` has been looked at.
+- Every reduction gets a row in that day's journal entry.
+- At the end of a session, write the entry and rewrite `wiki/project/state.md`.
 ```
 
-**`CLAUDE.md`** (generate — two lines, so Claude Code loads the same constitution every
-other tool reads; the same pattern the PyAutoLabs workspace root uses):
-```markdown
-# <PROJECT_NAME> — Claude guidance
+**`README.md`**: the goal; how to install (`requirements.txt`) and run the scripts; that the exposures
+come from public archives and are downloaded again on the first run; a "Data availability" section to
+fill in at Publish; and "Continue this work", which says to clone the repo, open a coding agent in it
+and start from `wiki/project/state.md`.
 
-The canonical, agent-agnostic instructions live in `AGENTS.md`. Claude Code loads them via
-the import below; if your tool does not process `@`-imports, open `AGENTS.md` and read it
-directly.
+**`project.yaml`**:
 
-@AGENTS.md
-```
-
-**Project `README.md`** (generate — the front door a collaborator, referee or reader sees
-first on GitHub; keep it this short, the detail lives in `AGENTS.md` and the journal):
-```markdown
-# <PROJECT_NAME>
-
-<PROJECT_DESCRIPTION>
-
-A science project built with
-[autoreduce_assistant](https://github.com/PyAutoLabs/autoreduce_assistant), the PyAutoReduce AI
-assistant. This repo is self-contained: everything needed to reproduce the analysis is here.
-
-## Reproduce this analysis
-
-Set up the environment with `source activate.sh` (packages: `environment.yml`). The modeling
-scripts are in `scripts/`; every meaningful run is recorded in the dated journal entries under
-`wiki/project/` (exact command, seed, package versions, output directory), so any result can be
-traced and re-run. `wiki/project/results_summary.md` is the short version.
-
-## Continue this work
-
-Fork or clone this repo and drive it with your own AI assistant: point `$AUTOREDUCE_ASSISTANT`
-at a local `autoreduce_assistant` clone — or just start your agent here and let it clone the
-assistant on demand (see `AGENTS.md`). You inherit the same skills, reference wiki and safety
-rules this project was built with, plus the full decision journal in `wiki/project/` — start
-with `wiki/project/state.md`, which says where the work got to.
-
-## Data availability
-
-<!-- Filled in at Publish: where each dataset lives, and its access terms. -->
-
-## Citation
-
-See `CITATION.cff`.
-```
-
-**`project.yaml`** (minimal; records intent + the provenance pin):
 ```yaml
 schema_version: 1
-project: { slug: <slug>, title: <title>, owner: <name/ORCID> }
+project: { slug: <slug>, title: <title>, owner: <name> }
+kind: sample                       # sample | reduction_research
 visibility_stage: private          # private | github_private | public
-assistant_ref:                     # provenance, not an enforced checkout
+assistant_ref:                     # a record, not an enforced version
   repo: PyAutoLabs/autoreduce_assistant
-  commit: <assistant HEAD sha at creation>
-data: { classification: restricted, publish_raw: false, dataset_ids: [] }
-reproducibility: { environment_file: environment.yml, seed_policy: required, default_seed: 42 }
-release: { citation_cff: true, license: null, zenodo: planned }
-source_boundary: { edit_pyauto_source: false }
+  commit: <assistant commit at creation>
+reductions:                        # the kinds of reduction used here
+  - { instrument: <record name>, filter: <filter>, product: <mosaic|exposures> }
 ```
 
-**`.claude/settings.json`** (generate — the PyAuto* API code-gate via refer-back; **on by
-default and fail-open**: if no assistant clone resolves, the hook silently allows):
+**`requirements.txt`**: `pyautoreduce` has no release yet, so pin the commit that is installed. Add the
+instrument extra the project needs (see the assistant's `ar_setup_environment` skill). Never write
+`autoreduce` here: that PyPI name is an unrelated project.
+
+```
+pyautoreduce[hst] @ git+https://github.com/PyAutoLabs/PyAutoReduce@<commit>
+```
+
+**`.claude/settings.json`** allows everything if no assistant clone is found:
+
 ```json
 {
   "hooks": {
@@ -265,221 +155,135 @@ default and fail-open**: if no assistant clone resolves, the hook silently allow
   }
 }
 ```
-The validator stays in the assistant — `validate_pyauto_code.py` resolves
-`audit_skill_apis.py` relative to itself — so the project vendors nothing and bakes in no
-absolute paths. The cross-tool caveat (hooks are Claude Code-only; other harnesses
-self-enforce) is stated in the generated `AGENTS.md` "Code gate" section above.
 
-**`wiki/project/state.md`** (generate from `_state_template.md` — the head pointer the
-session-start block reads first): fill "Science goal" from `PROJECT_DESCRIPTION` and "Data on
-hand" from Step 3; leave the rest as the template's prompts until there is work to record.
-**Rewritten each session, never appended** — the rule lives in `wiki/project/README.md`.
+**`wiki/project/`**: copy `README.md`, the five templates and `findings/README.md` from the assistant.
+Make `state.md` (fill in the goal, targets and maturity status), `results_summary.md`, and `profile.md`
+(copy the assistant clone's if it has one, since it describes the same person). Start `bibliography.md`
+for papers specific to this project; general ones go in the assistant's literature wiki.
 
-**`wiki/project/results_summary.md`** (generate from `_results_summary_template.md`): empty
-headings and `covers_through: <creation date>`. The Publish phase feeds this file to
-`gh release create --notes-file`, so it exists from day one rather than being invented under
-release pressure.
+**`.gitignore`**:
 
-**`wiki/project/profile.md`** (generate — the *user* half, and it is portable): if the
-assistant clone has its own `wiki/project/profile.md`, copy it, since the person starting the
-project is the person the assistant already knows (background, interaction mode, HPC access
-and authorization). Otherwise copy `_profile_template.md` and leave the fields unrecorded. The
-project's science goal and data do **not** go here — they are `state.md`'s first two sections.
-
-**`wiki/project/bibliography.md`** (generate — the project-local literature home; the hybrid
-rule stated once in its header):
-```markdown
-# Bibliography — papers specific to this analysis
-
-Papers that belong to this project's reference list live here, one `##` section per paper in
-the same shape as the assistant's `wiki/literature/sources/*.md` (canonical BibTeX key,
-reference, concepts, supported claims — public arXiv/DOI references only, never local PDF
-paths). General data-reduction concepts are NOT duplicated here: the assistant's shared
-`wiki/literature/` (resolved via refer-back) stays the one source of truth. A paper that
-proves generally useful can be promoted upstream by running `ar_ingest_paper` from the
-assistant clone — promotion is deliberate, never the default.
 ```
-
-**`.gitattributes`**: `* text=auto eol=lf` (+ `*.fits *.png *.npy *.pkl binary`).
-
-**`.gitignore`** (exclude data/output/secrets/cloned-assistant; **keep** figures/tables/journal):
-```
-dataset/raw/*
-dataset/reduced/*
-dataset/external/*
-!dataset/**/README.md
-!dataset/**/.gitkeep
-!dataset/**/info.json
+cache/
 output/
-results/runs/
-scripts/scratch/*
-!scripts/scratch/.gitkeep
-sources/                 # cloned-on-demand assistant / source repos
-hpc/sync.conf
-hpc/sync_jump.conf
+work/
+sources/
+scripts/scratch/
+*.fits
+*.fits.gz
+.venv/
 .env
 *.key
 __pycache__/
-*.pyc
 ```
 
-**Optional HPC step — ask once:** *"Set up an HPC folder for this project?"* (Offer step 0's
-detected SSH host aliases as candidate clusters instead of asking cold.)
-- **Yes** → copy the assistant's `hpc/` (batch templates, `sync`, `template.py`) into the
-  project and configure (job name, `--array`, `SCRIPT=`, `sample=`, `datasets=(...)`).
-- **No** → create only `hpc/README.md` containing the ready-to-paste prompt:
-  *"Set up the HPC folder for this project: copy the batch templates, sync script and pipeline
-  template from the assistant and configure them for my cluster."*
+**`.gitattributes`**: `* text=auto eol=lf`, and `*.png binary`.
 
-If HPC is in play, also capture the user's HPC access **constraints** in
-`wiki/project/profile.md` ("HPC access" — cluster/alias, MFA, VPN, jump host, whether
-agent-driven remote execution is permitted, and the preferred automation level). Ask once,
-lightly; these set the assistant's HPC posture. Connection details go in `hpc/sync.conf`,
-secrets in `~/.ssh/config` — never in the profile. These are facts about the *user*, so they
-carry to their next project; a submitted job is a fact about *this* project and belongs in
-`state.md` "In flight".
-
-**Finish Create:** `dos2unix` all `*.py`/`*.sh`/`template*`; `git init`; stage by name;
-`git commit -m "Scaffold science project <slug>"`; optionally append a `Project<Name>()` alias
-to `~/.bashrc` (source the venv, `cd` in).
-
-### 6. GitHub (private) — optional now, or at Collaborate
-Offer a **private** repo for backup/collaborators:
-`gh repo create <owner>/<slug> --private --source=. --push` — `<owner>` from step 0's
-discovery (confirm in one line), asking only if multiple accounts/orgs are plausible.
-Public comes only at Publish.
+**Finish.** `git init`, stage by name, and commit `Scaffold science project <slug>`. Offer a **private**
+GitHub repository (`gh repo create <owner>/<slug> --private --source=. --push`) and wait for a yes.
 
 ---
 
-## Phase 2 — Work
+## Phase 2: Work
 
-Normal modelling, using the assistant's skills resolved via refer-back. The project's memory
-rests on two files and **no transcript/hash machinery**:
+1. **Start with one target.** Reduce it with [`ar_reduce_target`](./ar_reduce_target.md), look at it with
+   the user, and settle the settings. Then do the rest, one at a time.
+2. **Keep the settings the same across a sample** unless there is a reason, and write the reason down.
+3. **Record each reduction** in the day's entry (`wiki/project/_template.md`): the target, the command,
+   the output folder, and the `pyautoreduce` version or commit.
+4. **Rewrite `state.md`** at the end of the session.
+5. **Copy the figures worth keeping** into `results/figures/`. The FITS files stay in `output/`.
 
-1. **Dated journal** → `wiki/project/YYYY-MM-DD-<slug>.md` (the `_template.md` shape:
-   Context / What I did / Outcome). Every meaningful run gets a **row in that entry's run
-   table** — this table *is* the run record:
-
-   | run | command | seed | output dir | versions |
-   |-----|---------|------|-----------|----------|
-   | smooth SLaM baseline | `python scripts/imaging.py --dataset slacs0946 --seed 42` | 42 | `output/slacs/slacs0946/mass_total/<hash>/` | autoreduce `<v>`, autofit `<v>`, assistant `<sha>` |
-
-   Record the seed **and** the package versions **and** the assistant commit: the generator
-   bitstream isn't promised stable across versions, and the assistant commit is the toolchain
-   provenance (the entire "pin" — operation uses the current clone; this row records what was
-   actually used). An accepted `assistant_ref` re-pin (from the provenance-drift check in
-   "Locating the assistant from a project" below) is one line in the day's entry, not a new log.
-
-2. **`wiki/project/state.md`** → the head pointer, **rewritten** at the end of the same
-   session, never appended. A journal entry is not finished until `state.md` describes the
-   project after it: what is settled, what is running (with its output dir / job ID and what
-   it unblocks), what is carried forward, the traps not to repeat, and one index line for the
-   new entry. This is the file that makes a fresh session resume without being asked.
-
-Do not invent a parallel log, and do not write per-run manifest files — the run table and
-`state.md` are the whole record.
+Modelling belongs in its own project. Hand it the dataset folder, the maturity status, the pixel scale
+and anything the inspection turned up. For strong lenses use
+[`autolens_assistant`](https://github.com/PyAutoLabs/autolens_assistant).
 
 ---
 
-## Phase 3 — Collaborate
+## Reduction research
 
-A science project is **built to be shared** — the repo itself is the collaboration surface.
-Encourage sharing as soon as a second person appears in the conversation: nothing needs to be
-prepared, exported, or handed over out-of-band.
+A `reduce_<instrument>_<filter>` project gathers the evidence that could move a row of PyAutoReduce's
+maturity record. The project cannot move the row itself: a maintainer reviews the evidence and rules on
+it in PyAutoReduce.
 
-- Push to a **private** GitHub repo if not already (`gh repo create … --private`); optionally
-  add branch protection / PRs / light CI for coauthors.
-- **A collaborator continues the work by forking or cloning the project** and starting their
-  own assistant session inside it: the thin `AGENTS.md` resolves an `autoreduce_assistant` clone
-  via refer-back (`$AUTOREDUCE_ASSISTANT` → sibling → clone-on-demand), so they inherit the same
-  skills, reference wiki, and safety rules the project was built with. Their first session is
-  the generated `AGENTS.md` session-start block — `state.md`, the newest journal entry,
-  `profile.md` — plus the provenance-drift check result; then they continue the analysis, and
-  new runs write journal entries and rewrite `state.md` exactly as Phase 2 describes. Point an
-  arriving collaborator at the README's "Continue this work" section; that is the whole
-  onboarding.
-- **Collaborator updates are built from `state.md` + the journal** — `state.md` is already the
-  skimmable version, so an update is usually it plus the key figure paths. If a standalone
-  note is wanted, write `wiki/project/collaborator_update.md` from those two. Don't keep a
-  second log.
+- **Set the question first.** Read the row's current `note` and `evidence`, and
+  `PyAutoReduce:docs/maturity/README.md` for what the stars bar asks. Write down the test, and what
+  would count as passing or failing, before reducing anything.
+- **Test on stars, on more than one field.** Compare with the same stars on the other product.
+- **Change one thing at a time**, and keep the results that did not work.
+- **Never call the reduction supported** in the project, whatever the results show, until the record
+  says so.
+
+**The handoff file.** Keep `wiki/project/handoff_pyautoreduce.md`: everything PyAutoReduce would need, in
+one place, readable without the rest of the project.
+
+```markdown
+# Handoff to PyAutoReduce: <instrument> <filter> <product>
+
+updated: YYYY-MM-DD
+row: <instrument> / <filter> / <product>
+status in the record when read: <status, date>
+
+## What we found
+<Two or three sentences, with the numbers and how many stars and fields they rest on.>
+
+## Evidence
+<One line per result: the figure or table in this repo, and the script that makes it.>
+
+## How to reproduce it
+<Script, pyautoreduce commit, result.>
+
+## Changes PyAutoReduce would need
+<A setting's default, a fix, a new test. "None" is an answer.>
+
+## What this does not show
+<Limits: few fields, crowded stars, one epoch.>
+```
+
+When it is ready, open an issue on [PyAutoReduce](https://github.com/PyAutoLabs/PyAutoReduce/issues) with
+the file's contents. Show the user the text and get a yes before posting.
 
 ---
 
-## Phase 4 — Publish (paper-companion hardening)
+## Phase 3: Collaborate
 
-Publishing turns the project into the **open-source companion to the paper**: the data (or its
-availability statement), the results, and every python script that produced them, in one
-citable repo a reader can reproduce — and fork to build on (the README's "Continue this work"
-section now speaks to them too).
+The repository is the thing you share. Push it to a private GitHub repo and add people there. A
+collaborator clones it, opens their own agent inside it, and `AGENTS.md` does the rest. They download the
+exposures again on their first run; if that is a problem, share the `output/` folder separately. For an
+update to send round, use `state.md` and the key figures.
 
-Gate — confirm **every** item before the repo goes public (`visibility_stage: public`):
+---
 
-- [ ] **No raw/restricted data tracked** (`git ls-files dataset/` shows only
-      READMEs/`.gitkeep`/`info.json`);
-      `data.publish_raw` still `false` unless the user explicitly cleared it.
-- [ ] **No full transcripts / scratch / secrets** in history (`.env`, keys, `scripts/scratch/`).
-- [ ] **LICENSE** chosen and added (e.g. MIT code; CC-BY-4.0 for shared figures/data); set
-      `release.license`.
-- [ ] **CITATION.cff** correct (authors + ORCID, title, version).
-- [ ] **Data availability** section in `README.md` filled in (scaffolded at Create; where the
-      data is, access terms).
-- [ ] **Reproducible**: `scripts/` + `environment.yml` present, and every headline result has
-      a journal run-table row naming its command, seed and output dir.
-- [ ] **`wiki/project/results_summary.md` current** — it is the release notes below, so its
-      `covers_through:` must not be older than the newest journal entry.
+## Phase 4: Publish
 
-Then rewrite `wiki/project/results_summary.md` from `state.md` and the journal (bump
-`covers_through:`), and release — optionally minting a DOI:
+Publishing makes the project the open companion to the paper. Check **every** item before it goes public:
+
+- [ ] No FITS files, downloads, secrets or scratch files, in the history as well as now.
+- [ ] No proprietary data: check the release date of every programme used.
+- [ ] `LICENSE` chosen, and `CITATION.cff` correct. Cite the archives, programmes and software used.
+- [ ] "Data availability" filled in: programme IDs, and where the reduced data can be found.
+- [ ] Every target has its YAML file and a journal row, and `requirements.txt` pins `pyautoreduce`.
+- [ ] The maturity status is stated honestly, with the date it was read.
+- [ ] `results_summary.md` is current: `covers_through:` is not older than the newest entry.
+
+Then, when the user says so:
+
 ```bash
 git tag -a v1.0.0 -m "Paper release"
 gh release create v1.0.0 --title "<paper> data & code" --notes-file wiki/project/results_summary.md
 ```
-Enable the **Zenodo–GitHub integration before tagging** so the release auto-archives → DOI;
-record the DOI in `release.zenodo` and `CITATION.cff`.
 
-**Caveats:**
-- **Do not make the repo a GitHub *template* repo if you want Git LFS** — LFS is incompatible
-  with template repositories.
-- **GitHub release assets are < 2 GiB each** — large data goes to **Zenodo / an external
-  archive**, never release assets. The repo holds code + journal + figures, not bulk data.
+Put the reduced FITS files in an archive with a DOI, such as [Zenodo](https://zenodo.org), rather than in
+the repository. Turn on Zenodo's GitHub link **before** tagging to get a DOI for the code.
 
 ---
 
-## Locating the assistant from a project
+## Example projects
 
-A project is self-describing: its `AGENTS.md` and `project.yaml` record the assistant repo URL
-and creation commit. When the copilot is invoked inside a project, resolve the assistant in
-order — `$AUTOREDUCE_ASSISTANT` → `../autoreduce_assistant` → clone the recorded URL on demand into
-the gitignored `sources/autoreduce_assistant/` — then read `skills/` and `wiki/` from there. This
-mirrors the source-of-truth `sources/` clone-on-demand pattern in `AGENTS.md`; the project
-depends on no vendored copy of the assistant.
-
-**Provenance-drift check (non-blocking).** After resolving, compare the clone's commit
-(`git -C <resolved> rev-parse HEAD`) to `project.yaml`'s `assistant_ref.commit`. If they
-differ, tell the user once per session — both commits, and what the drift means (the toolchain
-moved since the project was pinned; a provenance note, not a correctness problem) — and offer
-to **re-pin**: update `assistant_ref.commit` to the resolved HEAD and note the re-pin in the
-day's `wiki/project/` journal entry. Never hard-block on drift and never check the clone out
-to the pinned commit — day-to-day operation always uses the resolved current clone, and the
-journal run table's assistant sha remains the record of what was actually used.
-
-## Example projects (registry)
-
-Real science projects built with this skill — clone-and-adapt one as the Create scaffold source
-instead of generating from scratch, once a good exemplar exists. Add a repo here (URL + one-line
-description) when it does. Empty for now:
-
-- _none yet — generate the standard scaffold above until the first exemplar is added._
+None yet. Add a repository here, with one line on what it shows, when a good one exists.
 
 ## Further reading
 
-- `wiki/project/_state_template.md` — the head pointer's shape (rewritten each session).
-- `wiki/project/_template.md` — the journal-entry shape (Work / Collaborate reuse it).
-- `wiki/project/_results_summary_template.md` — the Publish phase's `--notes-file` source.
-- `wiki/project/_finding_template.md` and `wiki/project/findings/README.md` — one finding
-  per file; agents draft, only the user confirms.
-- `wiki/core/operations/dataset.md` — dataset layout + `info.json`.
-- `wiki/core/operations/hpc_infrastructure.md` — the `hpc/` batch templates + `sync` CLI.
-- `skills/init-slam.md` — populate `scripts/` with SLaM pipelines.
-- CITATION.cff: https://citation-file-format.github.io/ · Zenodo–GitHub archiving:
-  https://docs.github.com/repositories/archiving-a-github-repository/referencing-and-citing-content
+- [`wiki/project/README.md`](../wiki/project/README.md): what each project file is for.
+- [`ar_choose_product`](./ar_choose_product.md): mosaic or exposures.
+- [About CITATION files](https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files).

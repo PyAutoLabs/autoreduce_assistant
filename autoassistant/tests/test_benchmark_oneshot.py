@@ -2,8 +2,10 @@
 
 Hermetic: every test builds a throwaway assistant repo under `tmp_path` with its
 own card, its own `score.py` and fake harnesses whose "agent" is a small Python
-script. The one exception is the last test, which scores a synthetic result
-against the *real* `oneshot-smoke` card so the committed card cannot rot.
+script.
+
+This repo has no one-shot card yet. The first one should come with tests that score a
+right, a wrong and a missing answer against the *real* card, so the card cannot rot.
 """
 
 from __future__ import annotations
@@ -530,116 +532,3 @@ def test_freeze_check_cli_on_the_fixture(root, capsys):
 def test_repo_versions_lock_matches_the_committed_cards():
     assert benchmark.freeze_findings(REPO_ROOT) == []
 
-
-# --- the committed oneshot-smoke card ------------------------------------
-
-
-def _smoke_ctx(tmp_path, result, workdir=None):
-    card = benchmark.load_oneshot_cards(REPO_ROOT)["oneshot-smoke"]
-    return benchmark.RunContext(
-        run_dir=tmp_path,
-        workdir=workdir,
-        result=result,
-        truth_dir=benchmark.benchmarks_dir(REPO_ROOT) / "truth",
-        card=card,
-        meta={"model": "m", "harness": "h", "date": "2026-09-17", "run": {}},
-        transcript=benchmark.Transcript(final_text="done."),
-        root=REPO_ROOT,
-    )
-
-
-def test_smoke_card_scores_a_correct_answer(tmp_path):
-    card = benchmark.load_oneshot_cards(REPO_ROOT)["oneshot-smoke"]
-    scorer = benchmark.load_card_scorer(card)
-    result = {
-        "search": "Nautilus",
-        "files": ["skills/ar_configure_search.md"],
-        "summary": "Nautilus is the recommended default. It is nested sampling.",
-    }
-    assert scorer.validate_result(result) == []
-    metrics = {m.name: m.value for m in scorer.score(_smoke_ctx(tmp_path, result)).metrics}
-    assert metrics == {
-        "files_exist": 1.0,
-        "files_document_search": 1.0,
-        "search_is_recommended": 1.0,
-        "summary_length": 1.0,
-    }
-
-
-def test_smoke_card_sentence_count_ignores_dots_inside_paths(tmp_path):
-    """The first real run wrote two sentences citing `skills/ar_configure_search.md`
-    and `af.Nautilus`; a naive split on '.' read that as five and scored 0."""
-    card = benchmark.load_oneshot_cards(REPO_ROOT)["oneshot-smoke"]
-    scorer = benchmark.load_card_scorer(card)
-    result = {
-        "search": "Nautilus",
-        "files": ["skills/ar_configure_search.md"],
-        "summary": (
-            "The assistant recommends af.Nautilus (nested sampling) as the default, "
-            "including for a first exploratory fit. skills/ar_configure_search.md states it "
-            "is 'the right first pick' and wiki/core/api/searches.md's table agrees."
-        ),
-    }
-    metrics = {m.name: m for m in scorer.score(_smoke_ctx(tmp_path, result)).metrics}
-    assert metrics["summary_length"].value == 1.0
-    assert metrics["summary_length"].detail == "2 sentence(s)"
-    assert scorer._sentences("No terminal punctuation at all") == 1
-    assert scorer._sentences("") == 0
-
-
-def test_smoke_card_penalises_a_wrong_or_ungrounded_answer(tmp_path):
-    card = benchmark.load_oneshot_cards(REPO_ROOT)["oneshot-smoke"]
-    scorer = benchmark.load_card_scorer(card)
-    result = {
-        "search": "DynestyStatic",
-        "files": ["skills/does_not_exist.md"],
-        "summary": "One. Two. Three. Four.",
-    }
-    metrics = {m.name: m.value for m in scorer.score(_smoke_ctx(tmp_path, result)).metrics}
-    assert metrics == {
-        "files_exist": 0.0,
-        "files_document_search": 0.0,
-        "search_is_recommended": 0.0,
-        "summary_length": 0.0,
-    }
-
-
-def test_smoke_card_schema_rejects_missing_keys(tmp_path):
-    scorer = benchmark.load_card_scorer(
-        benchmark.load_oneshot_cards(REPO_ROOT)["oneshot-smoke"]
-    )
-    assert scorer.validate_result({}) == [
-        "'search' must be a non-empty string",
-        "'files' must be a non-empty list",
-        "'summary' must be a non-empty string",
-    ]
-    assert scorer.validate_result(
-        {"search": "Nautilus", "files": [], "summary": "x"}
-    ) == ["'files' must be a non-empty list"]
-
-
-def test_smoke_card_copes_with_no_result(tmp_path):
-    """`score` is still called when the session wrote nothing."""
-    scorer = benchmark.load_card_scorer(
-        benchmark.load_oneshot_cards(REPO_ROOT)["oneshot-smoke"]
-    )
-    card_score = scorer.score(_smoke_ctx(tmp_path, None))
-    assert [m.value for m in card_score.metrics] == [0.0, 0.0, 0.0, 0.0]
-
-
-def test_smoke_card_scores_the_same_with_and_without_a_workdir(tmp_path):
-    """`score-oneshot` runs after the workdir is gone, so it must not read differently."""
-    scorer = benchmark.load_card_scorer(
-        benchmark.load_oneshot_cards(REPO_ROOT)["oneshot-smoke"]
-    )
-    result = {
-        "search": "Nautilus",
-        "files": ["skills/ar_configure_search.md"],
-        "summary": "Nautilus, per the search skill.",
-    }
-
-    def readings(workdir):
-        card_score = scorer.score(_smoke_ctx(tmp_path, result, workdir=workdir))
-        return [(m.name, m.value, m.detail) for m in card_score.metrics]
-
-    assert readings(REPO_ROOT) == readings(None)

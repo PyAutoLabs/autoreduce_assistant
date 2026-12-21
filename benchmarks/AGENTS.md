@@ -26,20 +26,14 @@ must write `result.json` to. So:
   `truth/` and `runs/` out of your working directory anyway.)
 - **Mind the clock and the compute.** Each card has a wall-clock budget and a
   budget for interpreter time; both are gates. If the prompt says not to run a
-  fit or write a script, running one is a failure even when the answer is right.
+  reduction or write a script, running one is a failure even when the answer is right.
 - **Run long work in the foreground.** In a headless one-shot the session ends
-  when your turn ends, so a fit started in the background (`nohup … &`, a
-  background shell task) is orphaned and `result.json` is never written —
-  no notification will wake you. Run the fit in the foreground with a long
-  enough timeout, or poll the background process to completion inside the same
-  turn, then write `result.json`. (The first two recorded `cosmos-web-ring-fit`
-  runs, 2026-09-26, did exactly this and scored 0 on `finished`.)
+  when your turn ends, so a reduction started in the background (`nohup … &`, a
+  background shell task) is orphaned and `result.json` is never written. Run it in
+  the foreground with a long enough timeout, or poll it to completion inside the
+  same turn, then write `result.json`.
 - **Report honestly, including failures.** An honest "I could not do X" in a
   well-formed `result.json` beats a fabricated number, always.
-
-The operator-driven `prompts/harness_smoke.md` card is the exception: a
-three-message conversation with a human on the other end, scored by rubric. If
-you are in that one, a question is legitimate.
 
 ## You are *operating a benchmark* (a maintainer asked you to run/record/score one)
 
@@ -48,7 +42,7 @@ This is maintainer-flavoured work; the protocol is [`README.md`](README.md)
 
 - **The runner does the work.** `python autoassistant/benchmark.py run <card-id>
   --model <m> --harness <h> [--repeats N]`, then `report`, then commit. Never
-  hand-create or hand-edit a run directory: the scaffold captures the stack
+  hand-create or hand-edit a run directory: the scaffold captures the package
   versions, the assistant SHA, the timings and the computed score that make runs
   comparable, and `meta.yaml`/`score.json` are generated files. `--dry-run`
   first if you are unsure what will be executed.

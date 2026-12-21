@@ -1,16 +1,15 @@
 # pyauto-api-gate: skip — this file contains intentional stale-symbol fixtures.
-"""Regression tests for the pre-execution PyAuto* API gate.
+"""Regression tests for the pre-execution PyAutoReduce API gate.
 
-These pin the two failures that motivated the gate — `al.FitImagingPlotter` and
-`from autoarray.structures.arrays.kernel_2d import Kernel2D`, both run from memory via
-`python3 -c "..."` against a stack where the symbols had been renamed/removed — plus the
-current-correct call (`aplt.subplot_fit_imaging`) that must NOT be flagged.
+They pin the mistakes the gate exists for: a name that does not exist
+(`from autoreduce import DrizzlePipeline`), a `TargetSpec` setting that does not exist
+(`pixfraction=`), the unrelated PyPI project (`pip install autoreduce`), and a modelling
+library imported into a reduction script. The current-correct calls must NOT be flagged.
 
 Two layers are covered: the validator modes (`audit_skill_apis.py --code/--file`) and the
 PreToolUse hook (`.claude/hooks/validate_pyauto_code.py`). Both shell out using
-`sys.executable`, so the tests resolve symbols against the same interpreter/stack pytest
-runs under (source `activate.sh` first). Each case imports autoreduce, so the file is slow
-by design — it is a guard, not a unit-speed test.
+`sys.executable`, so the tests resolve symbols against the same install pytest runs under
+(source `activate.sh` first).
 """
 
 from __future__ import annotations
@@ -27,30 +26,25 @@ ROOT = Path(__file__).resolve().parents[2]
 VALIDATOR = ROOT / "autoassistant" / "audit_skill_apis.py"
 HOOK = ROOT / ".claude" / "hooks" / "validate_pyauto_code.py"
 
-GOOD = "import autoreduce.plot as aplt; aplt.subplot_fit_imaging(fit=fit)"
-GOOD_SUBMODULE = "import autofit.jax.pytrees as pytrees"
-GOOD_AUTOCONF_SUBMODULE = "import autonerves.dictable"
-STALE_PLOTTER = "import autoreduce as al; al.FitImagingPlotter(fit=fit).subplot_fit()"
-STALE_KERNEL = "from autoarray.structures.arrays.kernel_2d import Kernel2D"
-
-# Defunct *idiom* (every named symbol still resolves): the removed analysis-summing
-# combine. The factor-graph form below must NOT be flagged.
-IDIOM_SUM_OPERATOR = (
-    "a = al.AnalysisImaging(dataset=d) + al.AnalysisInterferometer(dataset=d2)"
+GOOD = (
+    "from autoreduce import TargetSpec, reduce_target; "
+    "spec = TargetSpec(name=target, ra=2.0, dec=0.1, final_scale=0.05)"
 )
-IDIOM_SUM_BUILTIN = "total = sum(analysis_list)"
-GOOD_FACTOR_GRAPH = (
-    "import autofit as af\n"
-    "factors = [af.AnalysisFactor(prior_model=m, analysis=a) for a in analysis_list]\n"
-    "fg = af.FactorGraphModel(*factors)"
-)
+GOOD_DOTTED = "import autoreduce; rows = autoreduce.maturity(product=wanted)"
+GOOD_SUBMODULE = "import autoreduce.noise.rms as rms"
+# `autoreduce.maturity` is a function as an attribute and a module as an import path.
+GOOD_REBOUND_MODULE = "from autoreduce.maturity import load_record"
+STALE_NAME = "from autoreduce import DrizzlePipeline; DrizzlePipeline().run()"
+STALE_DOTTED = "import autoreduce; autoreduce.reduce_lens(spec)"
+STALE_MODULE = "import autoreduce.drizzle_pipeline"
 
-# Keep numba/matplotlib caches writable in sandboxed/CI runs (see CLAUDE.md).
+IDIOM_MODELLING_IMPORT = "from autoreduce import TargetSpec; import autolens as al"
+IDIOM_PIP = "pip install autoreduce"
+
+# Keep the matplotlib cache writable in sandboxed/CI runs.
 ENV = {
     **os.environ,
-    "NUMBA_CACHE_DIR": "/tmp/numba_cache",
     "MPLCONFIGDIR": "/tmp/matplotlib",
-    "PYAUTO_SKIP_WORKSPACE_VERSION_CHECK": "1",
 }
 
 
@@ -95,38 +89,49 @@ def test_validator_passes_current_submodule_import():
     assert _run_validator("--code", GOOD_SUBMODULE).returncode == 0
 
 
-def test_validator_passes_autonerves_submodule_import():
-    assert _run_validator("--code", GOOD_AUTOCONF_SUBMODULE).returncode == 0
+def test_validator_passes_dotted_api():
+    assert _run_validator("--code", GOOD_DOTTED).returncode == 0
 
 
-def test_validator_flags_stale_plotter():
-    proc = _run_validator("--code", STALE_PLOTTER)
+def test_validator_passes_a_module_whose_name_the_package_rebinds():
+    assert _run_validator("--code", GOOD_REBOUND_MODULE).returncode == 0
+
+
+def test_validator_flags_stale_imported_name():
+    proc = _run_validator("--code", STALE_NAME)
     assert proc.returncode == 2
-    assert "FitImagingPlotter" in proc.stderr
+    assert "DrizzlePipeline" in proc.stderr
 
 
-def test_validator_flags_stale_kernel_module():
-    proc = _run_validator("--code", STALE_KERNEL)
+def test_validator_flags_stale_dotted_name():
+    proc = _run_validator("--code", STALE_DOTTED)
     assert proc.returncode == 2
-    assert "kernel_2d" in proc.stderr
+    assert "autoreduce.reduce_lens" in proc.stderr
+
+
+def test_validator_flags_stale_module():
+    proc = _run_validator("--code", STALE_MODULE)
+    assert proc.returncode == 2
+    assert "drizzle_pipeline" in proc.stderr
+    assert "no such module" in proc.stderr
 
 
 def test_validator_file_mode(tmp_path):
     script = tmp_path / "stale.py"
-    script.write_text(f"import autoreduce as al\n{STALE_PLOTTER}\n", encoding="utf-8")
+    script.write_text(f"{STALE_NAME}\n", encoding="utf-8")
     assert _run_validator("--file", str(script)).returncode == 2
     assert _run_validator("--file", str(tmp_path / "missing.py")).returncode == 2
 
 
 # --- hook ------------------------------------------------------------------------------
 def test_hook_denies_stale_snippet():
-    proc = _run_hook(f"{sys.executable} -c '{STALE_PLOTTER}'")
+    proc = _run_hook(f"{sys.executable} -c '{STALE_NAME}'")
     assert _decision(proc) == "deny"
-    assert "FitImagingPlotter" in proc.stdout
+    assert "DrizzlePipeline" in proc.stdout
 
 
-def test_hook_denies_stale_kernel():
-    proc = _run_hook(f'{sys.executable} -c "{STALE_KERNEL}"')
+def test_hook_denies_stale_module():
+    proc = _run_hook(f'{sys.executable} -c "{STALE_MODULE}"')
     assert _decision(proc) == "deny"
 
 
@@ -163,7 +168,7 @@ def test_codex_project_config_registers_the_shared_api_gate():
 
 def test_hook_allows_non_python_command_that_mentions_py_file(tmp_path):
     script = tmp_path / "mentions_stale_api.py"
-    script.write_text(f"import autoreduce as al\n{STALE_PLOTTER}\n", encoding="utf-8")
+    script.write_text(f"{STALE_NAME}\n", encoding="utf-8")
 
     proc = _run_hook(f"echo {script}")
 
@@ -173,27 +178,27 @@ def test_hook_allows_non_python_command_that_mentions_py_file(tmp_path):
 def test_hook_allows_grep_of_pyauto_file(tmp_path):
     script = tmp_path / "grep_target.py"
     script.write_text(
-        "import autofit.jax.pytrees as pytrees\n"
-        f"import autoreduce as al\n{STALE_PLOTTER}\n",
+        "import autoreduce.noise.rms as rms\n"
+        f"{STALE_NAME}\n",
         encoding="utf-8",
     )
 
-    proc = _run_hook(f"grep -n autofit.jax {script}")
+    proc = _run_hook(f"grep -n autoreduce.noise {script}")
 
     assert _decision(proc) is None
 
 
 def test_hook_allows_non_python_count_option_with_pyauto_pattern(tmp_path):
     script = tmp_path / "grep_count_target.py"
-    script.write_text("aa.AbstractPreloads\n", encoding="utf-8")
+    script.write_text("autoreduce.reduce_lens\n", encoding="utf-8")
 
-    proc = _run_hook(f"grep -c aa.AbstractPreloads {script}")
+    proc = _run_hook(f"grep -c autoreduce.reduce_lens {script}")
 
     assert _decision(proc) is None
 
 
 def test_hook_escape_hatch():
-    proc = _run_hook(f"{sys.executable} -c '{STALE_PLOTTER}'", env_extra={"PYAUTO_SKIP_API_GATE": "1"})
+    proc = _run_hook(f"{sys.executable} -c '{STALE_NAME}'", env_extra={"PYAUTO_SKIP_API_GATE": "1"})
     assert _decision(proc) is None
 
 
@@ -201,70 +206,97 @@ def test_hook_escape_hatch_command_prefix():
     # The documented per-command form: the env var is a prefix on the command itself,
     # so it never reaches the hook's own environment — the hook must detect it in the
     # command text.
-    proc = _run_hook(f"PYAUTO_SKIP_API_GATE=1 {sys.executable} -c '{STALE_PLOTTER}'")
+    proc = _run_hook(f"PYAUTO_SKIP_API_GATE=1 {sys.executable} -c '{STALE_NAME}'")
     assert _decision(proc) is None
 
 
 def test_hook_validates_py_file_argument(tmp_path):
     good = tmp_path / "good.py"
-    good.write_text(f"import autoreduce.plot as aplt\n{GOOD}\n", encoding="utf-8")
+    good.write_text(f"{GOOD}\n", encoding="utf-8")
     assert _decision(_run_hook(f"{sys.executable} {good}")) is None
 
     bad = tmp_path / "bad.py"
-    bad.write_text(f"import autoreduce as al\n{STALE_PLOTTER}\n", encoding="utf-8")
+    bad.write_text(f"{STALE_NAME}\n", encoding="utf-8")
     assert _decision(_run_hook(f"{sys.executable} {bad}")) == "deny"
 
 
-# --- idiom deny-list (validator --code / --lint-idioms) --------------------------------
-def test_validator_flags_summing_operator_idiom():
-    proc = _run_validator("--code", IDIOM_SUM_OPERATOR)
-    assert proc.returncode == 2
-    assert "analysis-summing-operator" in proc.stderr
-    assert "AnalysisFactor" in proc.stderr  # the replacement is surfaced
-
-
-def test_validator_flags_sum_builtin_idiom():
-    proc = _run_validator("--code", IDIOM_SUM_BUILTIN)
-    assert proc.returncode == 2
-    assert "analysis-summing-sum-builtin" in proc.stderr
-
-
-def test_validator_passes_factor_graph_api():
-    # Every symbol resolves AND no idiom — the current combine pattern must be clean.
-    assert _run_validator("--code", GOOD_FACTOR_GRAPH).returncode == 0
-
-
-def test_hook_denies_summing_idiom():
-    proc = _run_hook(f'{sys.executable} -c "{IDIOM_SUM_OPERATOR}"')
+# --- the unrelated PyPI project ---------------------------------------------------------
+@pytest.mark.parametrize(
+    "command",
+    [
+        "pip install autoreduce",
+        "pip install --upgrade 'autoreduce==0.9'",
+        "python -m pip install numpy autoreduce[hst]",
+        "source .venv/bin/activate && pip3 install autoreduce",
+    ],
+)
+def test_hook_denies_installing_the_unrelated_project(command):
+    proc = _run_hook(command)
     assert _decision(proc) == "deny"
-    assert "analysis-summing-operator" in proc.stdout
+    assert "pyautoreduce" in proc.stdout
 
 
-def test_lint_idioms_flags_planted_doc(tmp_path):
-    # Acceptance: the audit over the docs flags a planted summing idiom. Build a minimal
-    # tree (sources.yaml marks the root) with one wiki page carrying the dead idiom.
+@pytest.mark.parametrize(
+    "command",
+    [
+        'pip install "pyautoreduce @ git+https://github.com/PyAutoLabs/PyAutoReduce"',
+        "pip install ./sources/PyAutoReduce",
+        "pip install -e /src/autoreduce",
+        "pip uninstall autoreduce",
+        "grep -rn 'pip install autoreduce' skills",
+    ],
+)
+def test_hook_allows_the_right_install_and_mentions(command):
+    assert _decision(_run_hook(command)) is None
+
+
+# --- idiom deny-list (validator --code / --lint-idioms) --------------------------------
+def test_validator_flags_a_modelling_import_in_a_reduction_script():
+    proc = _run_validator("--code", IDIOM_MODELLING_IMPORT)
+    assert proc.returncode == 2
+    assert "modelling-import-in-reduction" in proc.stderr
+    assert "separate modelling script" in proc.stderr  # the replacement is surfaced
+
+
+def test_validator_ignores_modelling_code_that_does_not_reduce():
+    # A project's modelling scripts are not reduction scripts; the gate has no view on them.
+    assert _run_validator("--code", "import autolens as al").returncode == 0
+
+
+def test_hook_denies_a_modelling_import_in_a_reduction_script():
+    proc = _run_hook(f'{sys.executable} -c "{IDIOM_MODELLING_IMPORT}"')
+    assert _decision(proc) == "deny"
+    assert "modelling-import-in-reduction" in proc.stdout
+
+
+def _lint_page(tmp_path, body: str) -> subprocess.CompletedProcess:
+    # A minimal tree (sources.yaml marks the root) with one wiki page.
     (tmp_path / "sources.yaml").write_text("projects: []\n", encoding="utf-8")
     page = tmp_path / "wiki" / "core" / "concepts" / "planted.md"
     page.parent.mkdir(parents=True)
-    page.write_text(
-        "# Planted\n\n```python\nanalysis = analysis_g + analysis_r\n```\n",
-        encoding="utf-8",
-    )
-    proc = _run_validator("--lint-idioms", "--root", str(tmp_path))
+    page.write_text(f"# Planted\n\n{body}\n", encoding="utf-8")
+    return _run_validator("--lint-idioms", "--root", str(tmp_path))
+
+
+def test_lint_idioms_flags_planted_doc(tmp_path):
+    proc = _lint_page(tmp_path, f"```bash\n{IDIOM_PIP}\n```")
     assert proc.returncode == 1
     assert "planted.md" in proc.stderr
-    assert "analysis-summing-operator" in proc.stderr
+    assert "pip-install-unrelated-autoreduce" in proc.stderr
 
 
-def test_lint_idioms_clean_tree(tmp_path):
-    (tmp_path / "sources.yaml").write_text("projects: []\n", encoding="utf-8")
-    page = tmp_path / "wiki" / "core" / "concepts" / "clean.md"
-    page.parent.mkdir(parents=True)
-    page.write_text(
-        "# Clean\n\n```python\nfg = af.FactorGraphModel(*analysis_factor_list)\n```\n",
-        encoding="utf-8",
-    )
-    assert _run_validator("--lint-idioms", "--root", str(tmp_path)).returncode == 0
+@pytest.mark.parametrize(
+    "body",
+    [
+        '```bash\npip install "pyautoreduce @ git+https://github.com/PyAutoLabs/PyAutoReduce"\n```',
+        "```bash\npip install -e ../autoreduce\n```",
+        f"Never run `{IDIOM_PIP}`: that name belongs to another project.",
+        # Showing the downstream load in a page is legitimate.
+        "```python\nfrom autoreduce import reduce_target\n```\n\n```python\nimport autolens as al\n```",
+    ],
+)
+def test_lint_idioms_clean_tree(tmp_path, body):
+    assert _lint_page(tmp_path, body).returncode == 0
 
 
 # --- broken-stack handling (import failure is an env problem, not symbol drift) --------
@@ -280,15 +312,25 @@ def _load_validator_module():
 
 def test_validate_source_reports_broken_stack_once_not_stale():
     mod = _load_validator_module()
-    wall = "WorkspaceVersionMismatchError('pinned != installed" + " x" * 200 + "')"
+    wall = "RuntimeError('broken dependency" + " x" * 200 + "')"
     mod._module_cache["autoreduce"] = None
     mod._import_errors["autoreduce"] = wall
 
-    n_stale, lines, import_failed = mod.validate_source("al.Tracer; al.Galaxy; al.FitImaging")
+    n_stale, lines, import_failed = mod.validate_source(
+        "autoreduce.TargetSpec; autoreduce.report; autoreduce.maturity"
+    )
 
     assert n_stale == 0 and lines == []  # broken stack is never "stale symbols"
     assert list(import_failed) == ["autoreduce"]  # reported once, not per symbol
     assert len(import_failed["autoreduce"]) <= 201  # truncated, not the full wall
+
+
+def test_validate_source_ignores_an_optional_package_that_is_not_installed():
+    mod = _load_validator_module()
+    mod._module_cache["autoarray"] = None
+    mod._import_errors["autoarray"] = "ModuleNotFoundError('autoarray')"
+
+    assert mod.validate_source("import autoarray as aa\naa.Imaging.from_fits") == (0, [], {})
 
 
 def test_render_installation_check_groups_identical_errors():
@@ -296,18 +338,14 @@ def test_render_installation_check_groups_identical_errors():
     check = mod.InstallationCheck(
         status="import_failed", python="py", prefix="env",
         versions={}, locations={}, missing=[],
-        errors={name: "Boom: identical wall" for name in ("autofit", "autogalaxy", "autoreduce")},
+        errors={name: "Boom: identical wall" for name in ("one", "two")},
         install_kind="unknown", cache_defaults={},
     )
 
     text = mod.render_installation_check(check)
 
     assert text.count("Boom: identical wall") == 1
-    assert "autofit, autogalaxy, autoreduce import failed" in text
-
-
-if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-v"]))
+    assert "one, two import failed" in text
 
 
 # --- clause scoping (F5: python context must not leak across ; && || |) ---------
@@ -317,14 +355,14 @@ def test_hook_allows_grep_of_pyauto_file_after_a_python_clause(tmp_path):
     # blocked. A pure grep of a source file must ALLOW regardless of a prior
     # python clause.
     script = tmp_path / "grep_after_python.py"
-    script.write_text(f"import autoreduce as al\n{STALE_PLOTTER}\n", encoding="utf-8")
+    script.write_text(f"{STALE_NAME}\n", encoding="utf-8")
     proc = _run_hook(f'{sys.executable} -c "import yaml" ; grep -c autoreduce {script}')
     assert _decision(proc) is None
 
 
 def test_hook_denies_stale_python_c_in_a_later_clause():
     # Scoping must not hide real python-executed code that follows a separator.
-    proc = _run_hook(f'echo start && {sys.executable} -c "{STALE_PLOTTER}"')
+    proc = _run_hook(f'echo start && {sys.executable} -c "{STALE_NAME}"')
     assert _decision(proc) == "deny"
 
 
@@ -332,27 +370,27 @@ def test_hook_allows_grep_piped_into_python(tmp_path):
     # grep <file.py> | python -c "..." — the .py belongs to grep's clause, not
     # python's, so it must not be scanned; the python snippet has no symbol.
     script = tmp_path / "piped.py"
-    script.write_text(f"import autoreduce as al\n{STALE_PLOTTER}\n", encoding="utf-8")
+    script.write_text(f"{STALE_NAME}\n", encoding="utf-8")
     proc = _run_hook(f'grep -n autoreduce {script} | {sys.executable} -c "import io"')
     assert _decision(proc) is None
 
 
 # --- call-signature checks -------------------------------------------------------------
-# Every symbol resolves, yet the call passes a keyword the installed function does not
-# take: the `output_filename=` example once shipped in AGENTS.md and crashed at run time.
+# Every symbol resolves, yet the call passes a setting the installed class does not take.
 CALL_BAD_KWARG = (
-    "import autoreduce.plot as aplt\n"
-    'aplt.subplot_fit_imaging(fit=fit, output_path="out", output_filename="fit")'
+    "from autoreduce import TargetSpec\n"
+    'TargetSpec(name="t", ra=2.0, dec=0.1, pixfraction=0.8)'
 )
 CALL_GOOD_KWARGS = (
-    "import autoreduce.plot as aplt\n"
-    'aplt.subplot_fit_imaging(fit=fit, output_path="out", output_format="png")'
+    "from autoreduce import TargetSpec\n"
+    'TargetSpec(name="t", ra=2.0, dec=0.1, final_pixfrac=0.8)'
 )
-# Never judged: `**mapping` unpacking, and callees that accept **kwargs (al.Galaxy).
-CALL_UNPACKED = "import autoreduce.plot as aplt\naplt.subplot_fit_imaging(fit=fit, **opts)"
-CALL_VAR_KWARGS = "import autoreduce as al\ng = al.Galaxy(redshift=0.5, anything_goes=1)"
+# Never judged: `**mapping` unpacking.
+CALL_UNPACKED = 'from autoreduce import TargetSpec\nTargetSpec(name="t", **settings)'
+CALL_DOTTED_BAD = 'import autoreduce\nautoreduce.maturity(band="F160W")'
+CALL_ALIASED_BAD = 'from autoreduce import maturity as record\nrecord(band="F160W")'
 CALL_TOO_MANY_POSITIONAL = (
-    "import autoreduce.plot as aplt\naplt.subplot_fit_imaging(" + ", ".join(["x"] * 60) + ")"
+    "import autoreduce\nautoreduce.maturity(" + ", ".join(["x"] * 60) + ")"
 )
 
 
@@ -360,17 +398,23 @@ def test_validator_flags_unknown_keyword_argument():
     proc = _run_validator("--code", CALL_BAD_KWARG)
     assert proc.returncode == 2
     assert "STALE-CALL" in proc.stderr
-    assert "output_filename" in proc.stderr
-    assert "output_path" in proc.stderr  # the accepted names are listed as the hint
+    assert "pixfraction" in proc.stderr
+    assert "accepts: name, ra, dec" in proc.stderr  # the accepted names are the hint
+
+
+@pytest.mark.parametrize("code", [CALL_DOTTED_BAD, CALL_ALIASED_BAD])
+def test_validator_checks_dotted_and_renamed_calls(code):
+    proc = _run_validator("--code", code)
+    assert proc.returncode == 2
+    assert "`band`" in proc.stderr
 
 
 def test_validator_passes_accepted_keyword_arguments():
     assert _run_validator("--code", CALL_GOOD_KWARGS).returncode == 0
 
 
-def test_validator_does_not_judge_unpacking_or_var_kwargs():
+def test_validator_does_not_judge_unpacking():
     assert _run_validator("--code", CALL_UNPACKED).returncode == 0
-    assert _run_validator("--code", CALL_VAR_KWARGS).returncode == 0
 
 
 def test_validator_flags_too_many_positional_arguments():
@@ -383,7 +427,7 @@ def test_validator_checks_markdown_code_with_file_line_numbers(tmp_path):
     doc = tmp_path / "skill.md"
     doc.write_text(
         "# A skill\n\n```python\n" + CALL_BAD_KWARG + "\n```\n\n"
-        "```bash\npython run.py --output_filename=x\n```\n",
+        "```bash\npython run.py --pixfraction=0.8\n```\n",
         encoding="utf-8",
     )
     proc = _run_validator("--file", str(doc))
@@ -392,16 +436,28 @@ def test_validator_checks_markdown_code_with_file_line_numbers(tmp_path):
     assert proc.stderr.count("STALE-CALL") == 1  # the bash block is not Python
 
 
+def test_validator_carries_imports_across_a_page_s_code_blocks(tmp_path):
+    doc = tmp_path / "skill.md"
+    doc.write_text(
+        "```python\nfrom autoreduce import TargetSpec\n```\n\n"
+        '```python\nspec = TargetSpec(name="t", ra=2.0, dec=0.1, pixfraction=0.8)\n```\n',
+        encoding="utf-8",
+    )
+    proc = _run_validator("--file", str(doc))
+    assert proc.returncode == 2
+    assert "line 6" in proc.stderr
+
+
 def test_hook_denies_unknown_keyword_argument():
     snippet = CALL_BAD_KWARG.replace("\n", "; ").replace('"', "'")
-    assert _decision(_run_hook(f'python3 -c "{snippet}"')) == "deny"
+    assert _decision(_run_hook(f'{sys.executable} -c "{snippet}"')) == "deny"
 
 
 # --- region opt-out + AGENTS.md scope ----------------------------------------------------
 REGION_OFF = (
-    "import autoreduce as al\n"
+    "import autoreduce\n"
     "# pyauto-api-gate: off  (deliberate removed-API example)\n"
-    "al.FitImagingPlotter\n"
+    "autoreduce.reduce_lens\n"
     "# pyauto-api-gate: on\n"
 )
 
@@ -411,17 +467,18 @@ def test_gate_off_region_is_not_checked():
 
 
 def test_code_after_gate_on_is_checked_again():
-    proc = _run_validator("--code", REGION_OFF + "al.FitImagingPlotter\n")
+    proc = _run_validator("--code", REGION_OFF + "autoreduce.reduce_lens\n")
     assert proc.returncode == 2
-    assert "FitImagingPlotter" in proc.stderr
+    assert "reduce_lens" in proc.stderr
 
 
 def test_agents_md_is_in_scope_and_clean(tmp_path):
     """AGENTS.md is the most-copied file in the repo: `--scope instructions` (and so
-    `--scope all`, which CI runs) audits it, and its only removed-API names sit inside
-    the "Wrong:" example's off/on region."""
+    `--scope all`, which CI runs) audits it."""
     proc = _run_validator("--scope", "instructions", "--out", str(tmp_path / "r.md"))
     assert proc.returncode == 0, proc.stderr
     assert "scanned 1 files" in proc.stderr
-    text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "<!-- pyauto-api-gate: off -->" in text and "<!-- pyauto-api-gate: on -->" in text
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-v"]))

@@ -1,12 +1,10 @@
-# Colab-contexts check — colab/contexts.yaml stays loadable by the release.
+# Colab-contexts check: colab/contexts.yaml stays loadable.
 #
-# At release time PyAutoHands stamps every autoreduce_workspace and HowToLens notebook
-# with a Colab Gemini instruction assembled from colab/contexts.yaml (preface + core
-# rules + the mapped skills), and fails generation if a mapped skill is missing or an
-# instruction exceeds 20,000 characters. This job runs the same checks on every PR, so
-# renaming a skill or growing one past the cap fails here, beside the change, rather
-# than in the release. It also checks that the committed COSMOS-Web Ring notebook
-# carries the current instruction. See autoassistant/colab_contexts.py.
+# colab/contexts.yaml says which skills travel with which autoreduce_workspace notebook as a
+# Colab Gemini instruction. The workspace ships scripts and no notebooks today, so nothing is
+# stamped yet. This job keeps the map sound meanwhile: renaming a skill or growing one past
+# the 20,000 character limit fails here, beside the change. See
+# autoassistant/colab_contexts.py.
 name: colab-contexts
 
 on:
@@ -32,5 +30,5 @@ jobs:
       - name: Every mapped skill exists and every entry fits the cap
         run: python -m autoassistant.colab_contexts check
 
-      - name: Mapping and the stamped COSMOS-Web Ring notebook agree
+      - name: Mapping and stamping tests
         run: python -m pytest -q autoassistant/tests/test_colab_contexts.py

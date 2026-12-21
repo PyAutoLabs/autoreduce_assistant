@@ -1,13 +1,12 @@
-"""Audit PyAuto* API references in AGENTS.md, skills/, wiki/core/ and scripts/ against the
-installed stack.
+"""Audit PyAutoReduce API references in AGENTS.md, skills/, wiki/core/ and scripts/
+against the installed package.
 
-Walks every Markdown file in scope, extracts fully-qualified symbols cited under
-the standard aliases (`al`, `aplt`, `af`, `ag`, `aa` and the bare module names),
-resolves each one by importing the underlying module and walking attribute by
-attribute, checks the arguments of calls to resolvable callables against their
-installed `inspect.signature`, and writes a Markdown report listing the misses
-with suggested replacements. `--code` / `--file` run the same checks as the
-pre-execution code gate.
+Walks every Markdown file in scope and extracts the symbols it cites, in the two forms
+PyAutoReduce code uses: dotted names (`autoreduce.maturity`, `autoreduce.noise.rms`) and
+names bound by an import (`from autoreduce import TargetSpec`). Each one is resolved
+against the installed package, the arguments of calls to them are checked against
+`inspect.signature`, and a Markdown report lists the misses with suggested replacements.
+`--code` / `--file` run the same checks as the pre-execution code gate.
 
 This is the mechanical half of the `ar_audit_skill_apis` skill. The skill drives
 interpretation and curates fixes; this script just produces the raw report.
@@ -51,54 +50,51 @@ except ImportError:  # pragma: no cover - yaml ships with the stack (autonerves 
     yaml = None
 
 # ---------------------------------------------------------------------------
-# API baseline. autoreduce_assistant is tied to an autoreduce version; this file
-# records the public API surface (per-module version + a hash of sorted public
-# `dir()` names) of the stack the skills/wiki were last validated against. The
-# session-start drift-check (CLAUDE.md First-interaction protocol) and
-# `--check-version` compare the installed stack against it, so the agent learns
-# the API has moved *before* a user hits an AttributeError on a removed symbol.
+# API baseline. This file records the public API surface (version + the sorted public
+# names) of the PyAutoReduce the skills/wiki were last validated against. The
+# session-start check in AGENTS.md (`--check-version`) compares the installed package
+# against it, so the agent learns the API has moved *before* a user hits an
+# AttributeError on a removed symbol.
 # ---------------------------------------------------------------------------
 BASELINE_REL_PATH = Path("wiki") / "core" / "api_audit_baseline.json"
 
-# Modules whose public surface we hash. The five library roots carry
-# `__version__`; `autoreduce.plot` is hashed too (it is where the plot API lives)
-# but inherits the autoreduce version.
+# Modules whose public surface we record: the package root plus the documented helper
+# modules. Everything else in PyAutoReduce is a pipeline stage and private by convention.
+#
+# The stack is `autoreduce` alone. PyAutoReduce imports none of autolens, autogalaxy,
+# autoarray or autofit, and today it does not depend on autonerves either. Adding any of
+# them here would make `--check-version` report `not_installed` for a correct install.
 BASELINE_MODULES: tuple[str, ...] = (
-    "autonerves",
-    "autoarray",
-    "autofit",
-    "autogalaxy",
     "autoreduce",
-    "autoreduce.plot",
+    "autoreduce.instruments",
+    "autoreduce.maturity",
+    "autoreduce.noise.rms",
+    "autoreduce.validation",
 )
-VERSIONED_MODULES: tuple[str, ...] = (
-    "autonerves",
-    "autoarray",
-    "autofit",
-    "autogalaxy",
-    "autoreduce",
-)
+VERSIONED_MODULES: tuple[str, ...] = ("autoreduce",)
+
+# The distribution is `pyautoreduce`; the import package is `autoreduce`. The PyPI name
+# `autoreduce` belongs to an unrelated project, whose package imports under the same name.
+DISTRIBUTION = "pyautoreduce"
+# Names only our `autoreduce` has. A module without them is the unrelated project.
+IDENTITY_NAMES: tuple[str, ...] = ("TargetSpec", "reduce_target", "maturity")
 
 INSTALL_READY = 0
 INSTALL_NOT_FOUND = 2
 INSTALL_IMPORT_FAILED = 3
+BASELINE_MISSING = 4
 
 # ---------------------------------------------------------------------------
-# Aliases. Standardised in AGENTS.md "Conventions". Order is
-# length-descending so the regex alternation prefers `autoreduce` over `al`.
+# Aliases. Standardised in AGENTS.md "Conventions". `autoarray` (alias `aa`) is optional:
+# scripts may load a finished product with it, PyAutoReduce never needs it. Its symbols
+# are checked when it is installed and skipped, with a notice, when it is not.
 # ---------------------------------------------------------------------------
 ALIAS_TO_MODULE: dict[str, str] = {
-    "al": "autoreduce",
-    "aplt": "autoreduce.plot",
-    "af": "autofit",
-    "ag": "autogalaxy",
     "aa": "autoarray",
-    "autonerves": "autonerves",
     "autoarray": "autoarray",
-    "autofit": "autofit",
-    "autogalaxy": "autogalaxy",
     "autoreduce": "autoreduce",
 }
+OPTIONAL_MODULES: tuple[str, ...] = ("autoarray",)
 
 _ALIASES_SORTED = sorted(ALIAS_TO_MODULE.keys(), key=len, reverse=True)
 ALIAS_RE = re.compile(
@@ -107,21 +103,16 @@ ALIAS_RE = re.compile(
 
 CODE_FENCE_RE = re.compile(r"^```(\w*)\s*$")
 INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
+# The module path of an import statement; its names come from the syntax tree instead.
+_IMPORT_LINE_RE = re.compile(r"(?m)(?:^|(?<=;))[ \t]*(?:from|import)[ \t]+[\w.]+")
 
 
 # ---------------------------------------------------------------------------
 # Idiom deny-list — content-vs-version drift the symbol resolver cannot see.
 #
-# Both the symbol resolver above and the validate_pyauto_code.py gate only resolve
-# *alias-rooted dotted symbols* (`al.AnalysisImaging`) against the installed stack.
-# They are structurally blind to a defunct *operator idiom* — `analysis + analysis`,
-# `sum(analysis_list)` — where every named symbol still exists but the construction
-# itself was removed from the API. The analysis-summing idiom is the canonical case:
-# `al.AnalysisImaging(...) + al.AnalysisInterferometer(...)` resolves symbol-by-symbol,
-# yet the `+` overload that summed log-likelihoods is gone. The current way to combine
-# datasets is the factor graph (`af.AnalysisFactor` + `af.FactorGraphModel`). This
-# curated list flags such idioms by *shape* so the audit and the gate stop trusting a
-# dead construction just because its tokens still import.
+# The symbol resolver and the validate_pyauto_code.py gate check names. They cannot see a
+# mistake in which every name is fine: installing the wrong distribution, or importing a
+# modelling library into a reduction script. This curated list flags those by *shape*.
 #
 # A file opts out (intentional fixtures, this script's own regex strings) by carrying
 # the `pyauto-api-gate: skip` marker — same escape hatch the code gate honours.
@@ -163,6 +154,10 @@ class IdiomRule:
     why_defunct: str
     replacement: str
     citation: str
+    # Python source only (a Markdown page may legitimately show downstream modelling).
+    python_only: bool = False
+    # The rule applies only to a text that also matches this.
+    requires: Optional[re.Pattern] = None
 
 
 @dataclass(frozen=True)
@@ -172,75 +167,69 @@ class IdiomHit:
     line: str
 
 
-# Seeded with the analysis-summing idiom (the removed multi-dataset combine). Add an
-# entry whenever a construction is retired but its constituent symbols survive — i.e.
-# whenever a fix is "rewrite the idiom", not "rename the symbol".
+# Add an entry whenever a mistake is invisible to the symbol check, i.e. whenever the fix is
+# "do this instead", not "rename the symbol".
 DENY_LIST: tuple[IdiomRule, ...] = (
     IdiomRule(
-        name="analysis-summing-operator",
-        # Both operands of a `+` name an analysis — correct factor-graph code never adds
-        # two analyses, it builds an AnalysisFactor list. Catches all three forms the
-        # removed idiom appears in:
-        #   - bare variables:   analysis_imaging + analysis_interferometer
-        #   - constructor calls: al.AnalysisImaging(...) + al.AnalysisInterferometer(...)
-        #   - inline-code prose: `AnalysisImaging` + `AnalysisInterferometer`
-        # `[\w.]*` allows the alias-dotted form; the optional `\(...\)` (non-greedy,
-        # single-line — backtracks through nested parens) skips constructor args between
-        # the class name and the operator; `[\s`]*` tolerates markdown backticks.
+        name="pip-install-unrelated-autoreduce",
+        # `autoreduce` as a requirement of a pip install: bare, pinned or with extras. A
+        # path or URL ending in the name, and `pyautoreduce`, do not match. A line that
+        # warns against the command (never / not / unrelated / wrong) is not a hit.
         regex=re.compile(
-            r"\b[\w.]*[Aa]nalysis\w*\s*(?:\([^\n]*?\))?[\s`]*\+[\s`]*[\w.]*[Aa]nalysis\w*"
+            r"^(?!.*\b(?:never|not|don't|unrelated|wrong)\b).*"
+            r"\bpip3?\s+install\b[^\n`]*?(?<![\w./@+-])autoreduce(?![\w./-])",
+            re.IGNORECASE,
         ),
         why_defunct=(
-            "the `+` operator that summed analysis log-likelihoods to combine datasets "
-            "was removed; every named symbol still resolves, so the symbol audit and the "
-            "code gate cannot see it"
+            "the PyPI name `autoreduce` belongs to an unrelated project, so this installs "
+            "somebody else's package under the same import name"
         ),
         replacement=(
-            "wrap each analysis in af.AnalysisFactor(prior_model=..., analysis=...), "
-            "combine them with af.FactorGraphModel(*analysis_factor_list), then call "
-            "result_list = search.fit(model=factor_graph.global_prior_model, "
-            "analysis=factor_graph)"
+            "install the `pyautoreduce` distribution from source: pip install "
+            '"pyautoreduce @ git+https://github.com/PyAutoLabs/PyAutoReduce"'
         ),
-        citation=(
-            "PyAutoFit:autofit/graphical/declarative/factor/analysis.py; "
-            "autoreduce_workspace:scripts/multi_dataset/start_here.py"
-        ),
+        citation="PyAutoReduce:pyproject.toml",
     ),
     IdiomRule(
-        name="analysis-summing-sum-builtin",
-        # `sum(analysis...` — folding a list of analyses with the builtin relied on the
-        # same removed Analysis.__add__.
-        regex=re.compile(r"\bsum\(\s*analysis"),
+        name="modelling-import-in-reduction",
+        regex=re.compile(r"(?:^|;)\s*(?:import|from)\s+(?:autolens|autogalaxy|autofit)\b"),
         why_defunct=(
-            "sum(analysis_list) folded a list of analyses into one summed-likelihood "
-            "analysis via the removed Analysis.__add__"
+            "a reduction script must not import a modelling library: PyAutoReduce writes "
+            "FITS files and the modelling happens in a separate script"
         ),
         replacement=(
-            "build an analysis_factor_list of af.AnalysisFactor(prior_model=..., "
-            "analysis=...) and pass it to af.FactorGraphModel(*analysis_factor_list)"
+            "finish the reduction, then load data.fits / noise_map.fits / psf.fits in a "
+            "separate modelling script"
         ),
-        citation=(
-            "PyAutoFit:autofit/graphical/declarative/collection.py; "
-            "autoreduce_workspace:scripts/multi_dataset/start_here.py"
-        ),
+        citation="autoreduce_workspace:config/build/check_imports.py",
+        python_only=True,
+        requires=re.compile(r"\b(?:import|from)\s+autoreduce\b"),
     ),
 )
 
 
-def lint_idioms(text: str) -> list[IdiomHit]:
+def lint_idioms(text: str, *, python: bool = False) -> list[IdiomHit]:
     """Return every deny-list idiom hit in `text` (line-numbered).
 
     Whole-text, line-by-line scan: an idiom is drift whether it appears in a fenced
     code block, an inline span, or a prose sentence, so we do not split Markdown here.
+    `python=True` also applies the rules that only make sense for Python source.
     A file carrying the skip marker opts out entirely (returns no hits)."""
     if IDIOM_SKIP_MARKER in text:
         return []
-    hits: list[IdiomHit] = []
-    for i, line in enumerate(mask_gate_off_regions(text).splitlines(), start=1):
-        for rule in DENY_LIST:
-            if rule.regex.search(line):
-                hits.append(IdiomHit(rule=rule, line_no=i, line=line.strip()))
-    return hits
+    text = mask_gate_off_regions(text)
+    rules = [
+        rule
+        for rule in DENY_LIST
+        if (python or not rule.python_only)
+        and (rule.requires is None or rule.requires.search(text))
+    ]
+    return [
+        IdiomHit(rule=rule, line_no=i, line=line.strip())
+        for i, line in enumerate(text.splitlines(), start=1)
+        for rule in rules
+        if rule.regex.search(line)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -250,10 +239,24 @@ def lint_idioms(text: str) -> list[IdiomHit]:
 class Symbol:
     alias: str
     chain: tuple[str, ...]
+    # Set for a name bound by an import statement: the module the statement names. It is
+    # imported directly, because `autoreduce.maturity` and `autoreduce.report` are
+    # functions as attributes but modules as import paths. An empty `chain` with a
+    # `module` is the import of the module itself.
+    module: str = ""
 
     @property
     def text(self) -> str:
+        if self.module and not self.chain:
+            return f"import {self.module}"
+        if self.module:
+            return f"from {self.module} import {'.'.join(self.chain)}"
         return self.alias + "." + ".".join(self.chain)
+
+    @property
+    def call_text(self) -> str:
+        """How a call to it reads: `TargetSpec` when imported, else the dotted name."""
+        return ".".join(self.chain) if self.module else self.text
 
 
 @dataclass
@@ -270,12 +273,12 @@ class Resolution:
 
 @dataclass
 class CallIssue:
-    """A call to a resolvable PyAuto* callable whose arguments its installed
-    signature cannot accept (e.g. `aplt.subplot_fit_imaging(output_filename=...)`)."""
+    """A call to a resolvable PyAutoReduce callable whose arguments its installed
+    signature cannot accept (e.g. `TargetSpec(pixfraction=...)`)."""
 
     line_no: int
-    call: str  # dotted callable, e.g. "aplt.subplot_fit_imaging"
-    problem: str  # e.g. "unexpected keyword argument `output_filename`"
+    call: str  # the callable, e.g. "TargetSpec"
+    problem: str  # e.g. "unexpected keyword argument `pixfraction`"
     hint: str  # accepted names / closest match
 
 
@@ -300,7 +303,7 @@ def iter_markdown_segments(text: str) -> Iterable[tuple[str, str]]:
 
     Fenced ``` blocks count as code (regardless of language tag). Everything
     else is prose. Inline-code spans inside prose are surfaced separately by
-    INLINE_CODE_RE so we still catch `` `al.Foo.bar` `` references inside
+    INLINE_CODE_RE so we still catch `` `autoreduce.foo.bar` `` references inside
     explanatory paragraphs.
     """
     in_code = False
@@ -319,13 +322,58 @@ def iter_markdown_segments(text: str) -> Iterable[tuple[str, str]]:
         yield ("code" if in_code else "prose", "\n".join(buf))
 
 
+def import_bindings(text: str) -> dict[str, Symbol]:
+    """{local name: symbol} for every import of a tracked package in Python `text`.
+
+    PyAutoReduce code is written `from autoreduce import TargetSpec, reduce_target`, so
+    the names it uses are bare. This maps each one back to what it was imported from.
+    Text that is not valid Python has no bindings."""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return {}
+    tracked = set(ALIAS_TO_MODULE.values())
+    out: dict[str, Symbol] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            root = module.split(".")[0]
+            if node.level or root not in tracked:
+                continue
+            for name in node.names:
+                if name.name != "*":
+                    out[name.asname or name.name] = Symbol(root, (name.name,), module)
+        elif isinstance(node, ast.Import):
+            for name in node.names:
+                root = name.name.split(".")[0]
+                if root not in tracked:
+                    continue
+                if name.asname:
+                    out[name.asname] = Symbol(root, (), name.name)
+                else:
+                    out.setdefault(root, Symbol(root, (), root))
+                    if name.name != root:
+                        out[name.name] = Symbol(root, (), name.name)
+    return out
+
+
+def _markdown_bindings(text: str) -> dict[str, Symbol]:
+    """Bindings from all of a page's Python blocks: a later block relies on earlier imports."""
+    out: dict[str, Symbol] = {}
+    for _, source in iter_markdown_python(text):
+        out.update(import_bindings(source))
+    return out
+
+
 def extract_symbols(text: str) -> dict[Symbol, set[str]]:
     """Return {symbol: {"code", "prose"}} for one file's contents."""
-    out: dict[Symbol, set[str]] = {}
+    out: dict[Symbol, set[str]] = {
+        sym: {"code"} for sym in _markdown_bindings(text).values()
+    }
 
     for kind, segment in iter_markdown_segments(text):
         if kind == "code":
-            for m in ALIAS_RE.finditer(segment):
+            for m in ALIAS_RE.finditer(_IMPORT_LINE_RE.sub("", segment)):
                 sym = Symbol(m.group(1), tuple(m.group(2).lstrip(".").split(".")))
                 out.setdefault(sym, set()).add("code")
         else:
@@ -341,10 +389,17 @@ def extract_symbols_code(text: str) -> dict[Symbol, set[str]]:
 
     Unlike `extract_symbols` (which splits Markdown into code/prose), a `.py`
     file is code throughout, so we run the alias regex over the whole text. Used
-    for the `scripts` scope, which audits generated pipelines under `scripts/`
-    where stale symbols like `al.Kernel2D` actually execute.
+    for the `scripts` scope, which audits generated scripts under `scripts/`, where a
+    stale symbol actually executes.
+
+    An import statement is read from the syntax tree, never by the regex: the module
+    path in `from autoreduce.maturity import ...` is not an attribute chain.
     """
-    out: dict[Symbol, set[str]] = {}
+    out: dict[Symbol, set[str]] = {
+        sym: {"code"} for sym in import_bindings(text).values()
+    }
+    if out:
+        text = _IMPORT_LINE_RE.sub("", text)
     for m in ALIAS_RE.finditer(text):
         sym = Symbol(m.group(1), tuple(m.group(2).lstrip(".").split(".")))
         out.setdefault(sym, set()).add("code")
@@ -374,6 +429,16 @@ def import_root(alias: str) -> ModuleType | None:
 
 def resolve(sym: Symbol) -> Resolution:
     root = import_root(sym.alias)
+    if root is not None and sym.module:
+        try:
+            root = importlib.import_module(sym.module)
+        except ModuleNotFoundError as e:
+            if not (e.name and sym.module.startswith(e.name)):
+                # The module exists; an optional dependency of it does not.
+                return Resolution(status="import_failed", error=repr(e))
+            return Resolution(status="missing_attr", parent_repr=sym.alias)
+        except Exception as e:  # noqa: BLE001
+            return Resolution(status="import_failed", error=repr(e))
     if root is None:
         return Resolution(
             status="import_failed",
@@ -422,34 +487,42 @@ def resolve(sym: Symbol) -> Resolution:
 # ---------------------------------------------------------------------------
 # Call-signature checks
 #
-# Symbol resolution proves `aplt.subplot_fit_imaging` exists; it cannot see that
-# `aplt.subplot_fit_imaging(fit=fit, output_filename="fit")` passes a keyword the
-# installed function does not take (a TypeError at run time). For every call whose
-# callee is an alias-rooted dotted name (`al.X(...)`, `aplt.f(...)`, `af.X.y(...)`),
-# we resolve the callee, read `inspect.signature`, and flag
+# Symbol resolution proves `TargetSpec` exists; it cannot see that
+# `TargetSpec(name=..., pixfraction=0.8)` passes a keyword the installed class does not
+# take (a TypeError at run time). For every call whose callee is a tracked dotted name or
+# an imported name, we resolve the callee, read `inspect.signature`, and flag
 #   - a keyword argument the signature does not name (unless it takes **kwargs), and
 #   - more positional arguments than it accepts (unless it takes *args).
 # Deliberately conservative: callees we cannot resolve, inspect, or that accept
 # **kwargs / *args are skipped, `**mapping` / `*seq` unpacking is never judged, and
-# calls on runtime objects (`fit.foo(...)`, `al.cosmo.Planck15().bar(...)`) are out of
-# reach of a static check. Source that does not parse as Python is skipped.
+# calls on runtime objects (`row.foo(...)`) are out of reach of a static check. Source that does not parse as Python is skipped.
 # ---------------------------------------------------------------------------
 _MAX_ACCEPTED_LISTED = 10
 
 
-def _dotted_callee(node: ast.AST) -> Optional[Symbol]:
-    """`al.Mask2D.circular` -> Symbol("al", ("Mask2D", "circular")); else None."""
+def _dotted_callee(
+    node: ast.AST, bindings: dict[str, Symbol] | None = None
+) -> Optional[Symbol]:
+    """`autoreduce.TargetSpec.from_yaml` -> Symbol("autoreduce", ("TargetSpec", "from_yaml")).
+
+    A name `bindings` maps to an import resolves too, so `TargetSpec(...)` is judged after
+    `from autoreduce import TargetSpec`. Anything else is None."""
     parts: list[str] = []
     while isinstance(node, ast.Attribute):
         parts.append(node.attr)
         node = node.value
-    if isinstance(node, ast.Name) and node.id in ALIAS_TO_MODULE and parts:
+    if not isinstance(node, ast.Name):
+        return None
+    bound = (bindings or {}).get(node.id)
+    if bound is not None and (bound.chain or parts):
+        return Symbol(bound.alias, bound.chain + tuple(reversed(parts)), bound.module)
+    if node.id in ALIAS_TO_MODULE and parts:
         return Symbol(node.id, tuple(reversed(parts)))
     return None
 
 
 # Keyed by the callable itself, never by id(): resolving a classmethod such as
-# `al.Imaging.from_fits` returns a new bound method that is freed straight after,
+# `TargetSpec.from_yaml` returns a new bound method that is freed straight after,
 # and CPython reuses a freed object's id, so an id key handed one method another
 # method's signature (false "unexpected keyword argument" reports, #202). Holding
 # the object as the key keeps its id taken, and equal bound methods (same function,
@@ -487,20 +560,24 @@ def _accepted_hint(names: list[str], bad: str) -> str:
     return hint
 
 
-def check_call_signatures(text: str, *, line_offset: int = 0) -> list[CallIssue]:
-    """Return argument mismatches for alias-rooted PyAuto* calls in Python `text`.
+def check_call_signatures(
+    text: str, *, line_offset: int = 0, bindings: dict[str, Symbol] | None = None
+) -> list[CallIssue]:
+    """Return argument mismatches for calls to tracked packages in Python `text`.
 
+    `bindings` are import bindings from elsewhere (a page's earlier blocks).
     `line_offset` shifts reported line numbers (used for Markdown code blocks).
     Returns [] for text that is not valid Python."""
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):
         return []
+    bindings = {**(bindings or {}), **import_bindings(text)}
     issues: list[CallIssue] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        sym = _dotted_callee(node.func)
+        sym = _dotted_callee(node.func, bindings)
         if sym is None:
             continue
         res = resolve(sym)
@@ -527,7 +604,7 @@ def check_call_signatures(text: str, *, line_offset: int = 0) -> list[CallIssue]
                 issues.append(
                     CallIssue(
                         line_no=line_no,
-                        call=sym.text,
+                        call=sym.call_text,
                         problem=f"unexpected keyword argument `{kw.arg}`",
                         hint=_accepted_hint(keyword_names, kw.arg),
                     )
@@ -544,12 +621,12 @@ def check_call_signatures(text: str, *, line_offset: int = 0) -> list[CallIssue]
                 issues.append(
                     CallIssue(
                         line_no=line_no,
-                        call=sym.text,
+                        call=sym.call_text,
                         problem=(
                             f"{len(node.args)} positional arguments given, "
                             f"at most {n_positional} accepted"
                         ),
-                        hint=f"signature: {sym.text}{sig}"[:240],
+                        hint=f"signature: {sym.call_text}{sig}"[:240],
                     )
                 )
     return issues
@@ -581,9 +658,12 @@ def iter_markdown_python(text: str) -> Iterable[tuple[int, str]]:
 
 
 def check_call_signatures_markdown(text: str) -> list[CallIssue]:
+    bindings = _markdown_bindings(text)
     issues: list[CallIssue] = []
     for offset, source in iter_markdown_python(text):
-        issues.extend(check_call_signatures(source, line_offset=offset))
+        issues.extend(
+            check_call_signatures(source, line_offset=offset, bindings=bindings)
+        )
     return issues
 
 
@@ -601,11 +681,11 @@ _cross_cache: dict[str, list[str]] = {}
 
 
 def _cross_module_candidates(leaf: str) -> list[str]:
-    """Look for `leaf` anywhere across the five PyAuto* roots + one submodule level."""
+    """Look for `leaf` anywhere across the tracked packages + one submodule level."""
     if leaf in _cross_cache:
         return _cross_cache[leaf]
     hits: list[str] = []
-    for mod_name in ("autonerves", "autoarray", "autofit", "autogalaxy", "autoreduce"):
+    for mod_name in VERSIONED_MODULES + OPTIONAL_MODULES:
         root = _module_cache.get(mod_name)
         if root is None:
             try:
@@ -636,7 +716,7 @@ def select_files(root: Path, scope: str) -> list[Path]:
     wiki_api = sorted((root / "wiki" / "core" / "api").glob("*.md"))
     wiki_stack = sorted((root / "wiki" / "core" / "stack").glob("*.md"))
     # User pipelines + agent scripts — the .py files where stale symbols actually
-    # execute (e.g. a script written against the old `al.Kernel2D`). Scanned
+    # execute. Scanned
     # recursively because scripts/ mirrors autoreduce_workspace's nested layout.
     # The assistant's own tooling lives in autoassistant/ (not scanned): it
     # contains alias-pattern text (regexes, module-name strings, docstrings) that
@@ -645,9 +725,6 @@ def select_files(root: Path, scope: str) -> list[Path]:
     scripts = [
         p for p in sorted((root / "scripts").rglob("*.py")) if p.name not in tooling
     ]
-    # The MCP server (autoassistant/mcp/) is the one part of autoassistant/ with
-    # real API usage rather than alias-pattern text, so it joins the scan.
-    scripts += sorted((root / "autoassistant" / "mcp").glob("*.py"))
     # The agent instructions every harness loads first: their examples are copied
     # verbatim, so a stale call there is the most-copied stale call of all.
     instructions = [p for p in (root / "AGENTS.md",) if p.exists()]
@@ -669,14 +746,17 @@ def select_idiom_files(root: Path) -> list[Path]:
     `scripts/` Python file.
 
     Deliberately broader than `select_files`' API-doc scope: a defunct idiom can sit
-    in any prose page (e.g. `wiki/core/concepts/multi_wavelength.md`), not only the
+    in any prose page or README, not only the
     API tables under `wiki/core/api`+`stack`. This script's own tooling is excluded —
     it holds the deny-list regex strings as text, not as executed/ documented idioms."""
     tooling = {"audit_skill_apis.py", "refresh_api_docs.py", "test_api_gate.py"}
-    md = [p for p in (root / "AGENTS.md",) if p.exists()]
+    md = [
+        p
+        for p in (root / "AGENTS.md", root / "README.md", root / "llms.txt")
+        if p.exists()
+    ]
     md += sorted((root / "skills").glob("*.md")) + sorted((root / "wiki").rglob("*.md"))
     py = [p for p in sorted((root / "scripts").rglob("*.py")) if p.name not in tooling]
-    py += sorted((root / "autoassistant" / "mcp").glob("*.py"))
     return md + py
 
 
@@ -693,7 +773,7 @@ def run_idiom_lint(root: Path) -> int:
             text = f.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        hits = lint_idioms(text)
+        hits = lint_idioms(text, python=f.suffix == ".py")
         if hits:
             by_file.append((f, hits))
             total += len(hits)
@@ -755,7 +835,7 @@ def render_report(
             lines.append(f"- `{name}` = `{ver}`")
     else:
         lines.append(
-            "_No PyAuto\\* libraries importable. Activate the venv (`source activate.sh`) and re-run._"
+            "_PyAutoReduce is not importable. Activate the venv (`source activate.sh`) and re-run._"
         )
     lines.append("")
     lines.append("## Summary")
@@ -817,7 +897,7 @@ def render_report(
             ctx = "/".join(sorted(contexts))
             if res.status == "missing_attr":
                 tail = ".".join(sym.chain[res.resolved_depth :])
-                status = f"missing `.{tail}`"
+                status = f"missing `.{tail}`" if tail else "no such module"
                 parent = res.parent_repr
             elif res.status == "error":
                 status = "error"
@@ -843,7 +923,7 @@ def render_report(
 # ---------------------------------------------------------------------------
 def gather_versions() -> dict[str, str]:
     out: dict[str, str] = {}
-    for name in ("autonerves", "autoarray", "autofit", "autogalaxy", "autoreduce"):
+    for name in VERSIONED_MODULES + OPTIONAL_MODULES:
         try:
             mod = importlib.import_module(name)
         except Exception as e:  # noqa: BLE001
@@ -860,7 +940,6 @@ def gather_versions() -> dict[str, str]:
 def _prepare_import_caches() -> dict[str, str]:
     """Give import-time caches writable defaults without overriding user choices."""
     defaults = {
-        "NUMBA_CACHE_DIR": str(Path(tempfile.gettempdir()) / "numba_cache"),
         "MPLCONFIGDIR": str(Path(tempfile.gettempdir()) / "matplotlib"),
     }
     applied: dict[str, str] = {}
@@ -875,7 +954,7 @@ def _prepare_import_caches() -> dict[str, str]:
 def _installation_kind(module_locations: dict[str, str]) -> str:
     """Best-effort provenance; credentials and environment managers stay external."""
     try:
-        distribution = importlib.metadata.distribution("autoreduce")
+        distribution = importlib.metadata.distribution(DISTRIBUTION)
         direct_url_text = distribution.read_text("direct_url.json")
         if direct_url_text:
             direct_url = json.loads(direct_url_text)
@@ -883,6 +962,8 @@ def _installation_kind(module_locations: dict[str, str]) -> str:
                 return "editable install"
             if str(direct_url.get("url", "")).startswith("file:"):
                 return "local source install"
+            if direct_url.get("vcs_info"):
+                return f"source install from {direct_url.get('url')}"
     except (importlib.metadata.PackageNotFoundError, json.JSONDecodeError):
         pass
 
@@ -895,7 +976,7 @@ def _installation_kind(module_locations: dict[str, str]) -> str:
 
 
 def inspect_installation() -> InstallationCheck:
-    """Inspect the active interpreter without assuming the PyAuto* stack works."""
+    """Inspect the active interpreter without assuming the PyAutoReduce install works."""
     cache_defaults = _prepare_import_caches()
     versions: dict[str, str] = {}
     locations: dict[str, str] = {}
@@ -914,6 +995,14 @@ def inspect_installation() -> InstallationCheck:
             module = importlib.import_module(name)
         except Exception as error:  # noqa: BLE001
             errors[name] = f"{type(error).__name__}: {error}"
+            continue
+        lacking = [n for n in IDENTITY_NAMES if not hasattr(module, n)]
+        if name == "autoreduce" and lacking:
+            errors[name] = (
+                f"this is not PyAutoReduce (no {', '.join(lacking)}). The PyPI project "
+                "called `autoreduce` is unrelated: uninstall it and install the "
+                "`pyautoreduce` distribution from source."
+            )
             continue
         versions[name] = str(getattr(module, "__version__", "(no __version__)"))
         module_file = getattr(module, "__file__", None)
@@ -956,9 +1045,7 @@ def render_installation_check(check: InstallationCheck) -> str:
         lines.append(f"  install type: {check.install_kind}")
     if check.missing:
         lines.append(f"  missing from this interpreter: {', '.join(check.missing)}")
-    # Group identical errors: with e.g. a workspace-version mismatch, autofit,
-    # autogalaxy and autoreduce all fail with the same multi-paragraph message —
-    # print it once, naming every module it applies to.
+    # Group identical errors: print each once, naming every module it applies to.
     grouped: dict[str, list[str]] = {}
     for name, error in check.errors.items():
         grouped.setdefault(error, []).append(name)
@@ -996,12 +1083,37 @@ def check_installation(*, verbose_ready: bool = True) -> int:
 # ---------------------------------------------------------------------------
 # API baseline — version pin + public-surface hash
 # ---------------------------------------------------------------------------
+def _is_foreign(obj: object, package: str) -> bool:
+    """True for something a module merely imported (`np`, `Path`, `Optional`)."""
+    if isinstance(obj, ModuleType):
+        return obj.__name__.split(".")[0] != package
+    if inspect.isclass(obj) or inspect.isroutine(obj) or type(obj).__module__ == "typing":
+        return str(getattr(obj, "__module__", None) or "").split(".")[0] != package
+    return False
+
+
 def _public_names(mod: ModuleType) -> list[str]:
-    return sorted(n for n in dir(mod) if not n.startswith("_"))
+    """The names `mod` defines or re-exports from its own package, sorted.
+
+    Without the filter, dropping an unused `import numpy as np` upstream would read as
+    a removed symbol and fail the check."""
+    package = mod.__name__.split(".")[0]
+    return sorted(
+        n
+        for n in dir(mod)
+        if not n.startswith("_") and not _is_foreign(getattr(mod, n, None), package)
+    )
+
+
+def _api_hash_from_names(names: Iterable[str]) -> str:
+    """Hash a public-name list. Split out from :func:`_api_hash` so the baseline's
+    ``hash`` and ``symbols`` provably describe the same list — a test can verify
+    the shipped baseline is internally consistent without importing the stack."""
+    return hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()
 
 
 def _api_hash(mod: ModuleType) -> str:
-    return hashlib.sha256("\n".join(_public_names(mod)).encode("utf-8")).hexdigest()
+    return _api_hash_from_names(_public_names(mod))
 
 
 def compute_baseline() -> dict:
@@ -1026,9 +1138,21 @@ def compute_baseline() -> dict:
     for name in BASELINE_MODULES:
         mod = importlib.import_module(
             name
-        )  # already known importable (plot via autoreduce)
+        )
         names = _public_names(mod)
-        api_surface[name] = {"hash": _api_hash(mod), "n_symbols": len(names)}
+        # `symbols` is what makes a red diagnosable. Without it a drift report
+        # can only say "the surface changed", and reconstructing *what* changed
+        # means checking out the baseline's own commits, installing the
+        # libraries from them and diffing by hand — which is exactly what the
+        # 2026-08-24 investigation had to do. It is also what lets the gate
+        # distinguish an addition (harmless to a doc) from a removal (not).
+        #
+        # `_api_hash` hashes this same sorted list, so the two cannot disagree.
+        api_surface[name] = {
+            "hash": _api_hash(mod),
+            "n_symbols": len(names),
+            "symbols": names,
+        }
 
     return {
         "_comment": "API baseline for autoreduce_assistant - see autoassistant/audit_skill_apis.py "
@@ -1071,7 +1195,7 @@ def render_symbol_dump() -> str:
         versions[name] = str(getattr(mod, "__version__", "(no __version__)"))
 
     lines: list[str] = [
-        "# PyAuto* public API surface (generated)",
+        "# PyAutoReduce public API surface (generated)",
         "",
         "Generated by `python autoassistant/audit_skill_apis.py --dump-symbols`.",
         "**Do not hand-edit.** This is the public `dir()` surface of the exact stack",
@@ -1095,15 +1219,7 @@ def render_symbol_dump() -> str:
         mod = importlib.import_module(name)
         names = _public_names(mod)
         total += len(names)
-        alias = {
-            "autoreduce": "al",
-            "autoreduce.plot": "aplt",
-            "autogalaxy": "ag",
-            "autoarray": "aa",
-            "autofit": "af",
-        }.get(name)
-        heading = f"## `{name}`" + (f" (alias `{alias}`)" if alias else "")
-        lines += [heading, "", f"{len(names)} public symbols.", ""]
+        lines += [f"## `{name}`", "", f"{len(names)} public symbols.", ""]
         lines += [", ".join(f"`{n}`" for n in names), ""]
 
     lines += [f"**Total: {total} public symbols across {len(BASELINE_MODULES)} modules.**", ""]
@@ -1123,36 +1239,64 @@ def dump_symbols(out: Optional[str]) -> int:
     return 0
 
 
+def _surface_diff(
+    baseline: Mapping, current: Mapping
+) -> tuple[dict[str, tuple[list[str], list[str]]], bool]:
+    """Per-module (added, removed) symbol lists, plus whether names were usable.
+
+    Returns ``({module: (added, removed)}, True)`` when every drifting module in
+    the baseline recorded its ``symbols`` list. A baseline written before symbol
+    recording carries only a hash, so no diff is possible; that case returns
+    ``({}, False)`` and the caller falls back to hash-only reporting rather than
+    pretending the change was additive.
+    """
+    diffs: dict[str, tuple[list[str], list[str]]] = {}
+    for name in BASELINE_MODULES:
+        old_entry = baseline["api_surface"].get(name, {})
+        new_entry = current["api_surface"][name]
+        if old_entry.get("hash") == new_entry["hash"]:
+            continue
+        old_symbols = old_entry.get("symbols")
+        if old_symbols is None:
+            return {}, False
+        old_set, new_set = set(old_symbols), set(new_entry["symbols"])
+        diffs[name] = (sorted(new_set - old_set), sorted(old_set - new_set))
+    return diffs, True
+
+
 def check_version(root: Path) -> int:
-    """Compare the installed stack's public API surface against the committed baseline.
+    """Compare the installed package's public API surface against the committed baseline.
 
-    Returns 0 when the public-API-surface hashes match, 1 on any hash drift (or a
-    missing baseline). Prints a short human-readable summary. Intentionally cheap
-    — no Markdown scan — so it is safe to run at session start.
+    Returns 0 when nothing was **removed** from the surface, 1 on any removal, and
+    BASELINE_MISSING when there is no baseline to compare with. Cheap (no Markdown
+    scan), so it is safe to run at session start.
 
-    The per-module ``__version__`` equality this check used to *gate* on was
-    dropped (PyAutoMind build-chain #155 Phase 4 task 3). Since PyAutoConf#119 /
-    PyAutoBuild#121 a release no longer commits the ``__version__`` stamp back to
-    the library ``main``, so a source checkout reports a frozen stamp while the
-    baseline is wheel-derived — a structurally-permanent version mismatch,
-    independent of release cadence, that the API-surface hash already proves is
-    spurious (the public surface is byte-identical). Versions are still shown for
-    context; only the API-surface hash gates.
+    A symbol *appearing* cannot break a doc; a symbol *disappearing* can. PyAutoReduce is
+    installed from its `main` branch, so gating on additions would turn every upstream
+    export into a red check. Additions are reported and pass. Whether a removed symbol
+    is actually cited is the question `--scope all` answers.
+
+    The package's ``__version__`` is shown for context and never gated: PyAutoReduce has
+    no release yet, so the stamp of a source install says nothing about its API.
     """
     path = root / BASELINE_REL_PATH
     if not path.exists():
         print(
-            f"[drift] no baseline at {path} — run `--write-baseline` first.",
+            f"[drift] NOT CHECKED: {', '.join(VERSIONED_MODULES)} is installed and imports, "
+            f"but this assistant has no API baseline ({BASELINE_REL_PATH.as_posix()}). "
+            "That is a gap in the assistant, not a problem with the install. A maintainer "
+            "creates it with `--write-baseline`; `--scope all` still checks every cited "
+            "symbol.",
             file=sys.stderr,
         )
-        return 1
+        return BASELINE_MISSING
 
     baseline = json.loads(path.read_text(encoding="utf-8"))
     current = compute_baseline()
 
     # Informational only — a version-stamp difference no longer gates (frozen
-    # source stamps vs a wheel-derived baseline false-positive; the API-surface
-    # hash is the real signal).
+    # source stamps vs a wheel-derived baseline false-positive; the API surface
+    # is the real signal).
     version_changes = [
         (m, baseline["versions"].get(m, "(absent)"), current["versions"][m])
         for m in VERSIONED_MODULES
@@ -1165,31 +1309,93 @@ def check_version(root: Path) -> int:
         != current["api_surface"][m]["hash"]
     ]
 
+    version_note = ""
+    if version_changes:
+        version_note = (
+            " (version stamp differs but is not gated: "
+            + ", ".join(f"{m} {old}->{new}" for m, old, new in version_changes)
+            + ")"
+        )
+
     if not hash_drift:
-        note = ""
-        if version_changes:
-            note = (
-                " (version stamp differs but public API surface is identical: "
-                + ", ".join(f"{m} {old}->{new}" for m, old, new in version_changes)
-                + ")"
-            )
         print(
             f"[drift] clean — installed public API surface matches baseline "
-            f"(autoreduce {current['versions']['autoreduce']}, generated {baseline.get('generated')}){note}."
+            f"(autoreduce {current['versions']['autoreduce']}, "
+            f"generated {baseline.get('generated')}){version_note}."
+        )
+        return 0
+
+    diffs, have_symbols = _surface_diff(baseline, current)
+
+    if not have_symbols:
+        # A pre-#25 baseline records only a hash, so additions and removals are
+        # indistinguishable. Fail — the old, noisy behaviour — rather than guess
+        # the change was additive and wave through a real removal.
+        print(
+            "[drift] API DRIFT vs baseline "
+            f"(baseline generated {baseline.get('generated')}):",
+            file=sys.stderr,
+        )
+        print(
+            f"  - public API surface changed: {', '.join(hash_drift)}",
+            file=sys.stderr,
+        )
+        absent = [m for m in hash_drift if m not in baseline["api_surface"]]
+        if absent:
+            print(
+                f"  - not in the baseline at all: {', '.join(absent)} "
+                "(a module was added to BASELINE_MODULES after it was written)",
+                file=sys.stderr,
+            )
+        print(
+            "  This baseline cannot support a symbol diff, so added vs removed "
+            "cannot be told apart and the whole change is treated as gating — "
+            "assuming it additive would wave a real removal through. Run "
+            "`--write-baseline` to upgrade it; future reports will name the "
+            "symbols.",
+            file=sys.stderr,
+        )
+        return 1
+
+    removed_modules = [m for m, (_, removed) in diffs.items() if removed]
+    stream = sys.stderr if removed_modules else sys.stdout
+
+    header = "REMOVALS" if removed_modules else "additions only (not gated)"
+    print(
+        f"[drift] public API surface moved — {header} "
+        f"(baseline generated {baseline.get('generated')}):",
+        file=stream,
+    )
+    for module in sorted(diffs):
+        added, removed = diffs[module]
+        counts = (
+            f"{baseline['api_surface'][module]['n_symbols']} -> "
+            f"{current['api_surface'][module]['n_symbols']}"
+        )
+        print(f"  {module}  {counts}", file=stream)
+        if removed:
+            print(f"    - removed: {', '.join(removed)}", file=stream)
+        if added:
+            print(f"    + added:   {', '.join(added)}", file=stream)
+    if version_note:
+        print(f" {version_note.strip()}", file=stream)
+
+    if not removed_modules:
+        # Nothing left the surface, so no documented symbol can have stopped
+        # resolving. `--scope all` remains the check that proves the cited
+        # symbols are fine.
+        print(
+            "  Nothing was removed, so no cited symbol can have stopped "
+            "resolving. Not gating. Run `--write-baseline` to re-pin when "
+            "convenient — the baseline is stale, not wrong.",
+            file=stream,
         )
         return 0
 
     print(
-        "[drift] API DRIFT vs baseline "
-        f"(baseline generated {baseline.get('generated')}):",
-        file=sys.stderr,
-    )
-    print(f"  - public API surface changed: {', '.join(hash_drift)}", file=sys.stderr)
-    for m, old, new in version_changes:
-        print(f"  - {m} version: {old} -> {new} (informational)", file=sys.stderr)
-    print(
-        "  The skills/wiki were validated against the baseline. Run `--scope all` to audit "
-        "drift and `--write-baseline` to re-pin once fixed.",
+        "  A removed symbol can break a doc that cites it. Run `--scope all` to "
+        "find out whether any of the above is actually cited, fix or re-word "
+        "what is, then `--write-baseline` to re-pin.",
         file=sys.stderr,
     )
     return 1
@@ -1201,7 +1407,7 @@ def check_version(root: Path) -> int:
 # The version baseline hashes the *public API surface*; the idiom lint catches dead
 # *constructions*. Neither verifies that a wiki/core page's `pinned_commit` is honest.
 # The original drift shipped precisely because pins were bumped without re-validating
-# content: a freshly stamped page carried a dead idiom. This check closes that gap with
+# content: a freshly stamped page carried a dead construction. This check closes that gap with
 # two independent signals:
 #
 #   (a) Commit reachability (git mode) — when a git checkout of the cited project is
@@ -1222,13 +1428,7 @@ def check_version(root: Path) -> int:
 # release/PR check go red on genuine forgery/staleness without nuking the 50+ legacy
 # `main`-pinned pages that predate the discipline.
 # ---------------------------------------------------------------------------
-PROJECT_IMPORT: dict[str, str] = {
-    "PyAutoNerves": "autonerves",
-    "PyAutoArray": "autoarray",
-    "PyAutoFit": "autofit",
-    "PyAutoGalaxy": "autogalaxy",
-    "PyAutoReduce": "autoreduce",
-}
+PROJECT_IMPORT: dict[str, str] = {"PyAutoReduce": "autoreduce"}
 _SHA_RE = re.compile(r"[0-9a-f]{7,40}\Z")
 _MOVING_REFS = {"main", "master", "head"}
 _FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n?(.*)\Z", re.DOTALL)
@@ -1261,9 +1461,9 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def _project_repo(project: str) -> Optional[Path]:
-    """Resolve a git checkout of `project`: a `sources/<project>/` clone, else the git
-    toplevel enclosing the installed package. None when neither exists (packaged install
-    with no source tree — the caller then skips git-mode checks)."""
+    """The git checkout enclosing the installed package of `project`, or None when it was
+    installed from a wheel or a source copy (the caller then skips the commit checks, as in
+    CI, where the clones are shallow and could not answer them)."""
     if project in _repo_cache:
         return _repo_cache[project]
     result: Optional[Path] = None
@@ -1472,7 +1672,7 @@ def write_provenance(root: Path, only: Optional[list[Path]] = None) -> int:
 # Citation-path check (--check-citations)
 # ---------------------------------------------------------------------------
 # The symbol audit and the citation paths are independent failure axes: a page can
-# cite only live `al.*` symbols while its `Project:relative/path` source citations
+# cite only live symbols while its `Project:relative/path` source citations
 # point at a pre-refactor file layout (module → package moves, deleted files). This
 # check resolves every citation — inline backticked `<project>:<path>` in the body
 # and each `sources[].paths[]` entry in wiki frontmatter — against a real checkout.
@@ -1498,7 +1698,7 @@ def _project_tree(project: str, root: Path) -> Optional[tuple[Path, str]]:
       checkable.
     - `("…", "package")` — a plain pip install (CI): the site-packages directory
       containing the imported package. Only paths under the package itself
-      (`autofit/…`) are checkable; repo-level files (README.md, docs/) are not, and
+      (`autoreduce/…`) are checkable; repo-level files (README.md, docs/) are not, and
       the caller must skip them rather than flag them.
 
     None when nothing is present — the caller downgrades to a warning."""
@@ -1617,8 +1817,8 @@ def validate_source(text: str) -> tuple[int, list[str], dict[str, str]]:
 
     Unlike the Markdown/scripts report (which writes a file and is keyed to a
     version baseline), this is a cheap, version-independent gate over a snippet or
-    a single file the agent is *about to run* — the place a stale symbol like
-    `al.Kernel2D` or `aplt.FitImagingPlotter` actually crashes. Returns
+    a single file the agent is *about to run* — the place a stale symbol
+    actually crashes. Returns
     `(n_stale, report_lines, import_failed)`; `report_lines` is empty when every
     resolvable symbol resolves, and `import_failed` maps each root module that
     failed to import to a truncated first error — a broken/blocked stack is an
@@ -1637,6 +1837,8 @@ def validate_source(text: str) -> tuple[int, list[str], dict[str, str]]:
             # drift. Marking every symbol under it STALE conflates the two and
             # repeats the (often multi-paragraph) import error once per symbol.
             module = ALIAS_TO_MODULE[sym.alias]
+            if module in OPTIONAL_MODULES:
+                continue  # not installed, not required: nothing to judge against
             err = res.error or "import failed"
             if len(err) > 200:
                 err = err[:200] + "…"
@@ -1645,12 +1847,13 @@ def validate_source(text: str) -> tuple[int, list[str], dict[str, str]]:
         n_stale += 1
         if res.status == "missing_attr":
             tail = ".".join(sym.chain[res.resolved_depth :])
-            status = f"not in installed stack (missing `.{tail}`)"
+            status = "not in the installed package " + (
+                f"(missing `.{tail}`)" if tail else "(no such module)"
+            )
         else:
             status = f"error ({res.error})"
-        # `candidates` are fuzzy/cross-module name matches, NOT a verified rename map
-        # (e.g. FitImagingPlotter -> subplot_fit_imaging is a paradigm change difflib
-        # can't know). Present them as hints and point at the authoritative source.
+        # `candidates` are fuzzy/cross-module name matches, NOT a verified rename map.
+        # Present them as hints and point at the authoritative source.
         if res.candidates:
             hint = "closest live names: " + ", ".join(res.candidates) + " (verify)"
         else:
@@ -1679,11 +1882,11 @@ def run_code_gate(*, code: str | None, file: str | None) -> int:
     text = mask_gate_off_regions(text)
     n_stale, report, import_failed = validate_source(text)
 
-    # Idiom lint runs alongside symbol resolution: the gate must catch a dead
-    # *construction* (`analysis + analysis`) as well as a dead *symbol*. Emit the
+    # Idiom lint runs alongside symbol resolution: the gate must catch a wrong
+    # *construction* as well as a dead *symbol*. Emit the
     # hits as `STALE-IDIOM` lines so the PreToolUse hook (which collects `STALE*`
     # stderr lines) surfaces them with the same deny path.
-    idiom_hits = lint_idioms(text)
+    idiom_hits = lint_idioms(text, python=not label.endswith(".md"))
     for hit in idiom_hits:
         report.append(
             f"STALE-IDIOM  {hit.rule.name}  —  {hit.rule.why_defunct}; "
@@ -1691,8 +1894,7 @@ def run_code_gate(*, code: str | None, file: str | None) -> int:
         )
 
     # Call-signature check: every symbol can resolve while a call still passes a
-    # keyword the installed function does not take (`output_filename=` to
-    # `aplt.subplot_fit_imaging`). Same `STALE*` prefix so the hook denies it too.
+    # keyword the installed function does not take. Same `STALE*` prefix so the hook denies it too.
     call_issues = (
         check_call_signatures_markdown(text)
         if label.endswith(".md")
@@ -1707,7 +1909,7 @@ def run_code_gate(*, code: str | None, file: str | None) -> int:
     n_bad = n_stale + len(idiom_hits) + len(call_issues)
     if n_bad:
         print(
-            f"[gate] {n_bad} stale PyAuto* reference(s) in {label} "
+            f"[gate] {n_bad} stale PyAutoReduce reference(s) in {label} "
             f"({n_stale} symbol(s), {len(call_issues)} call(s), "
             f"{len(idiom_hits)} idiom(s)) — "
             f"fix against the live API before running:",
@@ -1718,20 +1920,19 @@ def run_code_gate(*, code: str | None, file: str | None) -> int:
         return 2
     if import_failed:
         print(
-            f"[gate] cannot validate {label}: the PyAuto* stack failed to import — "
+            f"[gate] cannot validate {label}: the PyAutoReduce install failed to import — "
             "an environment problem, not API drift:",
             file=sys.stderr,
         )
         for module, err in import_failed.items():
             print(f"  {module}: {err}", file=sys.stderr)
         print(
-            "  Fix the environment first (skills/ar_setup_environment.md); if this is "
-            "the workspace version check, set PYAUTO_SKIP_WORKSPACE_VERSION_CHECK=1.",
+            "  Fix the environment first (skills/ar_setup_environment.md).",
             file=sys.stderr,
         )
         return INSTALL_IMPORT_FAILED
     print(
-        f"[gate] {label}: all PyAuto* symbols, call arguments and idioms resolve.",
+        f"[gate] {label}: all PyAutoReduce symbols, call arguments and idioms resolve.",
         file=sys.stderr,
     )
     return 0
@@ -1739,7 +1940,7 @@ def run_code_gate(*, code: str | None, file: str | None) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Audit PyAuto* API references in skills + wiki + scripts."
+        description="Audit PyAutoReduce API references in skills + wiki + scripts."
     )
     parser.add_argument(
         "--scope",
@@ -1752,7 +1953,7 @@ def main() -> int:
     parser.add_argument(
         "--check-install",
         action="store_true",
-        help="Check whether the PyAuto* stack imports in the active interpreter and "
+        help="Check whether the PyAutoReduce install imports in the active interpreter and "
         "report its environment, versions, location, and likely install type.",
     )
     parser.add_argument(
@@ -1778,7 +1979,7 @@ def main() -> int:
         "--lint-idioms",
         action="store_true",
         help="Scan skills/ + wiki/ + scripts/ for defunct API idioms from the deny-list "
-        "(e.g. analysis-summing) and exit (0 clean, 1 hits). Self-contained; needs no "
+        "(e.g. installing the unrelated PyPI `autoreduce`) and exit (0 clean, 1 hits). Self-contained; needs no "
         "installed stack. Catches dead constructions the symbol audit is blind to.",
     )
     parser.add_argument(
@@ -1818,7 +2019,7 @@ def main() -> int:
     parser.add_argument(
         "--code",
         default=None,
-        help="Validate a Python snippet's PyAuto* symbols against the installed stack "
+        help="Validate a Python snippet's PyAutoReduce symbols against the installed stack "
         "and exit (0 ok, 2 stale). Version-independent gate for code about to run.",
     )
     parser.add_argument(
@@ -1914,6 +2115,23 @@ def main() -> int:
     resolutions: dict[Symbol, Resolution] = {
         sym: resolve(sym) for sym in sorted(all_symbols, key=lambda s: s.text)
     }
+
+    # An optional package that is not installed leaves nothing to judge its symbols against.
+    unjudged = {
+        sym
+        for sym, res in resolutions.items()
+        if res.status == "import_failed" and ALIAS_TO_MODULE[sym.alias] in OPTIONAL_MODULES
+    }
+    if unjudged:
+        print(
+            f"[audit] {len(unjudged)} symbol(s) not checked, optional package not installed: "
+            + ", ".join(sorted({ALIAS_TO_MODULE[s.alias] for s in unjudged})),
+            file=sys.stderr,
+        )
+        resolutions = {s: r for s, r in resolutions.items() if s not in unjudged}
+        for per_file in occurrences_by_file.values():
+            for sym in unjudged:
+                per_file.pop(sym, None)
 
     out_path = (
         Path(args.out)

@@ -1,24 +1,24 @@
-# Wiki-currency check — the single home of the "is the wiki current?" rules.
+# Wiki-currency check: the single home of the "do the skills and wiki match the code?" rules.
 #
-# This workflow is the ONLY place the check logic lives (symbol audit, idiom deny-list,
-# provenance, citations). It versions with the content it grades, which is why
-# it lives in autoreduce_assistant and not in the release hub. Two triggers feed it:
+# This workflow is the only place the check logic runs (API surface, symbol audit, idiom
+# deny-list, provenance, citation paths). It versions with the content it grades. Triggers:
 #
-#   1. workflow_call  — invoked by PyAutoHands at stack-release time with the new version,
-#      so a release that moves the API is graded against the wiki immediately. PyAutoHands
-#      only calls and reports; it owns none of the rules below.
-#   2. pull_request / schedule / workflow_dispatch — runs in this repo against the
-#      currently-released stack, catching drift introduced by assistant changes themselves.
+#   1. pull_request / workflow_dispatch: runs in this repo, against PyAutoReduce `main`.
+#   2. workflow_call: for a release pipeline to call with the new version, once PyAutoReduce
+#      has releases. The caller reports; it owns none of the rules below.
 #
-# See skills/ar_audit_skill_apis.md and modes/maintainer.md "Release-time wiki-currency
-# check" for the two-trigger / one-check design.
+# INSTALLING. The distribution is `pyautoreduce`. The PyPI name `autoreduce` belongs to an
+# unrelated project whose package imports under the same name: never install it here.
+# `pyautoreduce` has no release yet, so the default is the PyAutoReduce source clone.
+#
+# See skills/ar_audit_skill_apis.md and modes/maintainer.md.
 name: wiki-currency
 
 on:
   workflow_call:
     inputs:
       stack_version:
-        description: "PyAutoReduce version to install and check against (empty = latest released)."
+        description: "pyautoreduce release to install and check against (empty = PyAutoReduce built from its `main` source clone)."
         required: false
         type: string
         default: ""
@@ -30,15 +30,11 @@ on:
   workflow_dispatch:
     inputs:
       stack_version:
-        description: "PyAutoReduce version to install and check against (empty = latest released)."
+        description: "pyautoreduce release to install and check against (empty = PyAutoReduce built from its `main` source clone)."
         required: false
         type: string
         default: ""
   pull_request:
-  # --- PAUSED 2026-07-06: routine cron disabled org-wide; re-enable by uncommenting ---
-  # schedule:
-  #   # Mondays 06:00 UTC — re-check the wiki against the currently-released stack.
-  #   - cron: "0 6 * * 1"
 
 permissions:
   contents: read
@@ -47,13 +43,12 @@ jobs:
   wiki-currency:
     runs-on: ubuntu-latest
     env:
-      NUMBA_CACHE_DIR: /tmp/numba_cache
+      MPLBACKEND: Agg
       MPLCONFIGDIR: /tmp/matplotlib
-      PYAUTO_SKIP_WORKSPACE_VERSION_CHECK: "1"
     steps:
-      # Always check out autoreduce_assistant. On native triggers github.ref already points
-      # here; under workflow_call github.ref is the *caller's* ref, so PyAutoHands passes
-      # assistant_ref (e.g. main / the release tag) to pin the version of the rules used.
+      # Under workflow_call github.ref is the *caller's* ref, so the caller passes
+      # assistant_ref. While this repository is private, a caller in another repository also
+      # needs a token that can read it; the native triggers do not.
       - name: Check out autoreduce_assistant
         uses: actions/checkout@v4
         with:
@@ -64,87 +59,87 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install the released stack
-        run: |
-          python -m pip install --upgrade pip
-          VER="${{ inputs.stack_version }}"
-          if [ -n "$VER" ]; then
-            echo "Installing autoreduce==$VER (pulls the pinned autonerves/autoarray/autofit/autogalaxy)."
-            # PyPI's CDN can serve this runner a stale index minutes after the upload
-            # (2026.11.22.1: PyAutoHands' wait_for_released_stack saw the release, this
-            # runner did not). Retry the exact pin, bypassing pip's cache; never fall
-            # back to an older or unpinned install (autoreduce_assistant#193).
-            for attempt in $(seq 1 10); do
-              pip install --no-cache-dir "autoreduce==$VER" && break
-              if [ "$attempt" -eq 10 ]; then
-                echo "::error::autoreduce==$VER not installable from PyPI after 10 attempts"
-                exit 1
-              fi
-              echo "autoreduce==$VER not installable yet (attempt $attempt/10); retrying in 30 s"
-              sleep 30
-            done
-          else
-            echo "Installing the latest released autoreduce."
-            pip install autoreduce
-          fi
-
-      # Citation paths are graded against the refs the docs pin (`main` checkouts),
-      # NOT the pip-installed release above — post-release file moves would otherwise
-      # false-fail the docs. The pip install stays the ground truth for the symbol /
-      # version / idiom checks (what users actually run); the clones land in sources/,
-      # the resolver's documented fallback. autoreduce_workspace is sparse-cloned to its
-      # cited surface (scripts/ + root catalogues) to skip the heavy dataset blobs.
-      - name: Clone cited source trees (citation ground truth)
+      # Cloned FIRST because PyAutoReduce is also what gets installed (below). Citations
+      # resolve against these checkouts. The workspace is sparse-cloned to its scripts and
+      # root files, which skips the example data.
+      - name: Clone cited source trees (citation + install ground truth)
         run: |
           mkdir -p sources
-          for repo in PyAutoNerves PyAutoArray PyAutoFit PyAutoGalaxy PyAutoReduce; do
-            git clone --quiet --depth 1 "https://github.com/PyAutoLabs/$repo" "sources/$repo"
-          done
+          git clone --quiet --depth 1 https://github.com/PyAutoLabs/PyAutoReduce sources/PyAutoReduce
           git clone --quiet --depth 1 --filter=blob:none --sparse \
             https://github.com/PyAutoLabs/autoreduce_workspace sources/autoreduce_workspace
-          # Cone mode: directories only; root-level files (llms.txt, llms-full.txt,
-          # workspace_index.json) are always included automatically.
+          # Cone mode keeps the root files (README.md, llms.txt), which the docs cite.
+          git -C sources/autoreduce_workspace sparse-checkout init --cone
           git -C sources/autoreduce_workspace sparse-checkout set scripts
-          # The search-roster generator (PyAutoHands): the roster blocks in skills/ and
-          # wiki/core/ are rendered from the installed release's search manifest and
-          # checked against it below. Cloned here so the PR-branch matching step
-          # pairs it with a not-yet-merged generator change.
-          git clone --quiet --depth 1 https://github.com/PyAutoLabs/PyAutoHands sources/PyAutoHands
-          git clone --quiet --depth 1 --filter=blob:none --sparse \
-            https://github.com/PyAutoLabs/autoreduce_profiling sources/autoreduce_profiling
-          # wiki/: the day-zero pages (wiki/day_zero.md, wiki/campaigns/*/*/day_zero.md)
-          # that ar_explain_setup and ar_configure_search cite.
-          git -C sources/autoreduce_profiling sparse-checkout set catalogue wiki
 
-      # Paired-PR support (same trade-off as the Brain-ref hatch, PyAutoBrain#186):
-      # on PR events, any cited source repo with a branch matching this PR's head
-      # branch is checked out at that branch, so an assistant PR citing a paired
-      # not-yet-merged change can be green before the ordered merge. Release-time
-      # invocations (workflow_call / dispatch) never enter this step and keep
-      # grading against main/tags; merge-order discipline stays human.
+      # An assistant PR paired with a not-yet-merged PyAutoReduce or workspace PR can be green
+      # before the ordered merge: a source repo with a branch of the same name is checked out
+      # at that branch. Merge order stays a human decision.
       - name: Match cited sources to the PR branch
         if: github.event_name == 'pull_request'
+        env:
+          BRANCH: ${{ github.head_ref }}
         run: |
-          BRANCH="${{ github.head_ref }}"
           [ -n "$BRANCH" ] || exit 0
           for d in sources/*/; do
             if git -C "$d" ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
-              echo "Branch $BRANCH exists in $d — checking it out"
+              echo "Branch $BRANCH exists in $d: checking it out"
               git -C "$d" fetch --quiet --depth 1 origin "$BRANCH"
               git -C "$d" checkout --quiet FETCH_HEAD
             fi
           done
 
+      # Record which commits were graded against, so a red run can be diagnosed later.
+      - name: Record source refs
+        run: |
+          for d in sources/*/; do
+            printf -- '- %s: `%s`\n' "$(basename "$d")" "$(git -C "$d" rev-parse --short HEAD)"
+          done > source-refs.md
+          cat source-refs.md
+
+      # The base install only. The checks import `autoreduce` and read its API; none of them
+      # reduces data, so the instrument extras (`hst` with drizzlepac, `keck`, `psf`, ...) are
+      # not needed.
+      - name: Install PyAutoReduce (source @ main, or a pinned release)
+        env:
+          VER: ${{ inputs.stack_version }}
+        run: |
+          python -m pip install --upgrade pip
+          if [ -n "$VER" ]; then
+            echo "Installing pinned release pyautoreduce==$VER."
+            # PyPI can serve a stale index for minutes after an upload. Retry the exact pin;
+            # never fall back to an unpinned install.
+            for attempt in $(seq 1 10); do
+              pip install --no-cache-dir "pyautoreduce==$VER" && break
+              if [ "$attempt" -eq 10 ]; then
+                echo "::error::pyautoreduce==$VER not installable from PyPI after 10 attempts"
+                exit 1
+              fi
+              echo "pyautoreduce==$VER not installable yet (attempt $attempt/10); retrying in 30 s"
+              sleep 30
+            done
+          else
+            echo "Installing PyAutoReduce from its source clone."
+            pip install ./sources/PyAutoReduce
+          fi
+          pip install pytest
+
       - name: Run wiki-currency checks
-        id: checks
+        env:
+          VER: ${{ inputs.stack_version }}
+          REF: ${{ inputs.assistant_ref || github.ref }}
         run: |
           set +e
           REPORT=drift-report.md
           {
             echo "# Wiki-currency drift report"
             echo
-            echo "- stack_version: \`${{ inputs.stack_version || 'latest released' }}\`"
-            echo "- assistant_ref: \`${{ inputs.assistant_ref || github.ref }}\`"
+            # Say what was actually installed: an empty version means source, not a release.
+            echo "- pyautoreduce: \`${VER:-source clone (not a release)}\`"
+            echo "- assistant_ref: \`$REF\`"
+            echo
+            echo "Cited source trees:"
+            cat source-refs.md
             echo
           } > "$REPORT"
 
@@ -157,40 +152,27 @@ jobs:
             local rc=$?
             echo '```' >> "$REPORT"
             if [ "$rc" -ne 0 ]; then
-              echo "**FAILED** — \`$name\` exited $rc" >> "$REPORT"
+              echo "**FAILED**: \`$name\` exited $rc" >> "$REPORT"
               fail=1
             fi
             echo >> "$REPORT"
           }
 
-          # The released stack installed above is the ground truth for the first four
-          # checks; citations resolve against the sources/ clones from the previous
-          # step (the refs the docs pin — see skills/ar_audit_skill_apis.md §6).
-          run "Version drift (--check-version)"     --check-version
+          run "API surface (--check-version)"       --check-version
           run "Symbol audit (--scope all)"          --scope all
           run "Idiom deny-list (--lint-idioms)"     --lint-idioms
           run "Provenance (--check-provenance)"     --check-provenance
           run "Citation paths (--check-citations)"  --check-citations
 
-          # Generated search rosters vs the installed release's search manifest
-          # (python -m autofit search-manifest --json): a changed roster fails; a
-          # stamp-only difference after a release that added no search is a note.
-          echo "## Search roster (check_search_roster)" >> "$REPORT"
-          echo '```' >> "$REPORT"
-          rc=0
-          python sources/PyAutoHands/autohands/check_search_roster.py --root . >> "$REPORT" 2>&1 || rc=$?
-          echo '```' >> "$REPORT"
-          if [ "$rc" -ne 0 ]; then
-            echo "**FAILED** — \`check_search_roster\` exited $rc" >> "$REPORT"
-            fail=1
-          fi
-          echo >> "$REPORT"
-
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
           if [ "$fail" -ne 0 ]; then
-            echo "::error::wiki-currency drift detected — see the job summary / drift-report artifact."
+            echo "::error::wiki-currency drift detected: see the job summary / drift-report artifact."
           fi
           exit "$fail"
+
+      - name: Assistant tooling tests
+        if: always()
+        run: python -m pytest autoassistant/tests -q
 
       - name: Upload drift report
         if: always()

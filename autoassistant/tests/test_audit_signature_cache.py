@@ -1,12 +1,11 @@
 """
-Regression tests for the call-argument check's signature cache (autoreduce_assistant#202).
+Regression tests for the call-argument check's signature cache.
 
-`resolve("al.Imaging.from_fits")` returns a bound method, and Python builds a new
-bound method on every attribute access and frees it straight after. CPython then
-hands the freed id to the next object it allocates, so a cache keyed by `id(obj)`
-gave one classmethod the signature of another. The release wiki-currency check
-reported valid calls as "unexpected keyword argument" (#199, #200, #201), a
-different call each time.
+Resolving a classmethod such as `TargetSpec.from_yaml` returns a bound method, and
+Python builds a new bound method on every attribute access and frees it straight after.
+CPython then hands the freed id to the next object it allocates, so a cache keyed by
+`id(obj)` gave one classmethod the signature of another, and valid calls were reported
+as "unexpected keyword argument".
 """
 
 from __future__ import annotations

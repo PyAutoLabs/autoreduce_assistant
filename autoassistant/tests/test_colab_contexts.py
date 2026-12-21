@@ -1,4 +1,4 @@
-"""Pin `colab/contexts.yaml` and the Colab Gemini instruction the COSMOS-Web Ring notebook carries.
+"""Pin `colab/contexts.yaml` and the stamping of a notebook with it.
 
 Stdlib + PyYAML, fast: nothing is executed.
 """
@@ -6,25 +6,36 @@ Stdlib + PyYAML, fast: nothing is executed.
 from __future__ import annotations
 
 import json
-import shutil
 import uuid
 from pathlib import Path
 
 from autoassistant import colab_contexts
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-NOTEBOOK = REPO_ROOT / "docs" / "colab" / "cosmos_web_ring_colab.ipynb"
-NOTEBOOK_NAME = "autoreduce_assistant/docs/colab/cosmos_web_ring_colab.ipynb"
+NOTEBOOK_NAME = "autoreduce_workspace/notebooks/guides/noise_maps.ipynb"
 
 
 def test_mapping_is_sound():
     assert colab_contexts.check() == []
 
 
-def test_cosmos_notebook_maps_to_the_greeting():
-    label, skills = colab_contexts.match(colab_contexts.load(), NOTEBOOK_NAME)
+def test_first_matching_entry_wins_and_the_rest_get_the_default():
+    contexts = colab_contexts.load()
+    label, skills = colab_contexts.match(contexts, NOTEBOOK_NAME)
     assert label == NOTEBOOK_NAME
-    assert skills[0] == "ar_greeting_cosmos_web_ring"
+    assert skills[0] == "ar_calibrate_noise"
+    assert colab_contexts.match(contexts, "autoreduce_workspace/other.ipynb") == (
+        "default",
+        contexts["default"]["skills"],
+    )
+
+
+def test_only_general_skills_are_mapped():
+    """A notebook outlives the record it was stamped beside, so no map entry may carry a
+    skill for one instrument's reduction: its stars bar could change."""
+    contexts = colab_contexts.load()
+    entries = [contexts["default"], *contexts["contexts"]]
+    instruments = ("ar_hst_", "ar_jwst_", "ar_keck_", "ar_alma_", "ar_survey")
+    assert not [s for e in entries for s in e["skills"] if s.startswith(instruments)]
 
 
 def test_context_id_matches_pyautohands():
@@ -32,19 +43,6 @@ def test_context_id_matches_pyautohands():
     assert colab_contexts.context_id("autoreduce") == str(
         uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/PyAutoLabs/colab-gemini/autoreduce")
     )
-
-
-def test_committed_notebook_carries_the_current_instruction(tmp_path):
-    copy = tmp_path / NOTEBOOK.name
-    shutil.copy(NOTEBOOK, copy)
-    colab_contexts.apply(copy, NOTEBOOK_NAME)
-    assert copy.read_text(encoding="utf-8") == NOTEBOOK.read_text(encoding="utf-8"), (
-        "docs/colab/cosmos_web_ring_colab.ipynb carries a stale Gemini instruction: run "
-        f"`python -m autoassistant.colab_contexts apply {NOTEBOOK.relative_to(REPO_ROOT)} "
-        f"--name {NOTEBOOK_NAME}` (metadata only, no re-execution)"
-    )
-    colab = json.loads(NOTEBOOK.read_text(encoding="utf-8"))["metadata"]["colab"]
-    assert colab["selectedAiContext"] in colab["aiContexts"]
 
 
 def test_apply_changes_metadata_only(tmp_path):

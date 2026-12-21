@@ -34,7 +34,8 @@ LOCK_FILENAME = "VERSIONS.lock"
 ARTIFACT_BUDGET_BYTES = 500 * 1024
 RUN_TIMEOUT_GRACE = 60
 
-STACK_PACKAGES = ("autoreduce", "autofit", "autoarray", "autonerves")
+# Distribution names. PyAutoReduce is `pyautoreduce`; the PyPI `autoreduce` is unrelated.
+STACK_PACKAGES = ("pyautoreduce", "astropy", "photutils", "drizzlepac")
 
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 RUBRIC_ROW = re.compile(r"^\|\s*(M\d+|J\d+)\s*\|\s*(.+?)\s*\|\s*(\d+)\s*\|\s*$")
