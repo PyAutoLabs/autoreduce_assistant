@@ -9,8 +9,9 @@ maturity_record: PyAutoReduce:autoreduce/maturity.yaml
 
 F160W pixels are large, and the PSF is only about 1.1 pixels wide. Combining exposures loses detail that can't
 be recovered. So keep them separate: bright stars typically fit to 0.7% of their peak on the exposures, and
-are missed by 2.5% to 3.7% on the mosaic (`autoreduce_workspace:scripts/hst_wfc3_ir/start_here.py`). The
-reasons are in [undersampling and drizzling](../wiki/core/concepts/undersampling_and_drizzling.md).
+are missed by 2.5% to 3.7% on the mosaic (`autoreduce_workspace:scripts/hst_wfc3_ir/start_here.py`; the
+record's note may give a different range, from other settings). The reasons are in
+[undersampling and drizzling](../wiki/core/concepts/undersampling_and_drizzling.md).
 
 ## Step 1: confirm the record
 
@@ -26,6 +27,9 @@ if row.bar1_stars.status != "passed":
 
 Tell the user both results. This skill rests on the stars bar only. A pass there doesn't mean lens models on
 the exposures are proven.
+
+If you can't run code in this session, read the record on GitHub instead (the link is in `AGENTS.md`), help the
+user plan, and leave the reduction and its star residuals to a session that can run them.
 
 ## Ask
 

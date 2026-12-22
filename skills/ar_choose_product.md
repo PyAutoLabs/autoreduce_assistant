@@ -40,8 +40,9 @@ This is evidence, not status. The live record decides what you recommend.
   the mosaic, because it comes from other settings. Quote either one with its source.
 - **ACS F814W.** The PSF is about 1.5 pixels wide. The exposures fit stars better, but ACS pixels are skewed on
   the sky and PyAutoLens can't describe that yet. Positions near the lens would be wrong by up to about 0.12"
-  (`autoreduce_workspace:scripts/hst_acs/start_here.py`). That page recommends the mosaic as the better of the
-  two for now. Unless the mosaic has passed in the record, call it a working choice and not a proven one.
+  (`autoreduce_workspace:scripts/hst_acs/start_here.py`). That page calls the mosaic the better of the
+  two for now. Unless the mosaic has passed in the record, that is not a recommendation: say it is unproven,
+  and that using it is at the user's own risk.
 
 These don't carry over to other filters.
 

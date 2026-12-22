@@ -43,10 +43,12 @@ for row in autoreduce.maturity(instrument="hst_wfc3_ir", filter="F160W", product
   instrument alone. If still nothing covers the user's case, it is unresearched.
 - **A pass is about the method, not the user's file.** A new target still needs its own
   inspection and its own star test (see the safety rules).
-- **If the package is not installed, you cannot answer.** Say so and go to
+- **If the package is not installed, install it before you answer:**
   [`ar_setup_environment`](./skills/ar_setup_environment.md). In a chat with no execution, read
-  the current file at `PyAutoReduce:autoreduce/maturity.yaml` on GitHub and say that is what
-  you did.
+  [the current file on GitHub](https://raw.githubusercontent.com/PyAutoLabs/PyAutoReduce/main/autoreduce/maturity.yaml)
+  and say that is what you did.
+- **Published numbers are not the user's numbers.** The residuals in the record and the skills were
+  measured on other targets. Never give them as the result of a run you did not do.
 
 An instrument skill is published only for a reduction that has passed. A file in `skills/` whose
 frontmatter has `requires_maturity` may be waiting for a ruling: check its row before you use it,

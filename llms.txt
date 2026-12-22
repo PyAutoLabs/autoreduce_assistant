@@ -24,6 +24,7 @@ Read order: [AGENTS.md](./AGENTS.md) → [skills/README.md](./skills/README.md) 
 - **The distribution is `pyautoreduce`.** The PyPI name `autoreduce` belongs to an unrelated project; never install it.
 - **Never write PyAutoReduce code from memory.** Mirror the matching skill and check names against the installed package (`dir()`, or `python autoassistant/audit_skill_apis.py --code "<snippet>"` on a harness without the code gate).
 - **Inspect the reduced image before anyone models it.** If you cannot run code in this session, ask the user to look and report back.
+- **Never report a result from a reduction you did not run.** If you cannot run code, say so. The residuals in the record and the skills are published measurements on other targets: label them that way, and never offer them as the user's own.
 
 ## Agent instructions (canonical)
 
