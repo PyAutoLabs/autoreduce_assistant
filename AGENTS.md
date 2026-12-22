@@ -113,8 +113,8 @@ rewriting history.
   writes FITS files and stops there. When the user wants to model the result, point them
   downstream (below) and keep that code in a separate script.
 - **Never run `pip install autoreduce`.** That PyPI name belongs to an unrelated project whose
-  package imports under the same name. The distribution is `pyautoreduce`. It has no release
-  yet, so it is installed from source: [`ar_setup_environment`](./skills/ar_setup_environment.md).
+  package imports under the same name. The distribution is `pyautoreduce`:
+  [`ar_setup_environment`](./skills/ar_setup_environment.md).
 - **Say what a run will cost before starting it.** A first run downloads exposures and can take
   from minutes to hours. Give the expected download, disk use and time, then start it.
 - **Code gate.** A PreToolUse hook checks PyAutoReduce names, and the arguments of calls to

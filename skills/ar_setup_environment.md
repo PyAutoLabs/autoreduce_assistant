@@ -6,8 +6,7 @@ description: Install and check PyAutoReduce (the package `autoreduce`), includin
 # Setting up PyAutoReduce
 
 **Never run `pip install autoreduce`.** That name on PyPI belongs to an unrelated project
-(`PyAutoReduce:pyproject.toml`). Our distribution is called `pyautoreduce`, and it is not on PyPI yet
-(`autoreduce_workspace:scripts/start_here.py`). Install it from GitHub. The package you import is
+(`PyAutoReduce:pyproject.toml`). Our distribution is called `pyautoreduce`. The package you import is
 `autoreduce`.
 
 ## Ask
@@ -25,10 +24,10 @@ For Hubble:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install "pyautoreduce[hst] @ git+https://github.com/PyAutoLabs/PyAutoReduce"
+pip install "pyautoreduce[hst]"
 ```
 
-To change the code, or pin a commit, use a checkout:
+To change the code, or to use a fix that is not released yet, use a checkout:
 
 ```bash
 git clone https://github.com/PyAutoLabs/PyAutoReduce

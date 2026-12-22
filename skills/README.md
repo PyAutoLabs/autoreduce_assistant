@@ -7,7 +7,7 @@ PyAutoReduce. Skills say *how*. The [core wiki](../wiki/core/index.md) says *wha
 
 ### Set up
 
-- [`ar_setup_environment.md`](./ar_setup_environment.md): install PyAutoReduce from source, with the extras
+- [`ar_setup_environment.md`](./ar_setup_environment.md): install PyAutoReduce, with the extras
   each telescope needs. Never `pip install autoreduce`.
 - [`ar_audit_skill_apis.md`](./ar_audit_skill_apis.md): check that these skills still match the installed
   package.

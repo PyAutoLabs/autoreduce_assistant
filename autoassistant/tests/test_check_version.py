@@ -2,7 +2,7 @@
 
 Two things are deliberately NOT gated:
 
-* The package's ``__version__``. PyAutoReduce has no release yet, so a source install's
+* The package's ``__version__``. CI installs PyAutoReduce from source, and a source install's
   stamp says nothing about its API.
 * **Additions** to the public surface. PyAutoReduce is installed from ``main``, so every
   upstream export would otherwise turn the check red. A symbol appearing cannot break a

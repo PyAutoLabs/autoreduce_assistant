@@ -128,12 +128,12 @@ reductions:                        # the kinds of reduction used here
   - { instrument: <record name>, filter: <filter>, product: <mosaic|exposures> }
 ```
 
-**`requirements.txt`**: `pyautoreduce` has no release yet, so pin the commit that is installed. Add the
-instrument extra the project needs (see the assistant's `ar_setup_environment` skill). Never write
-`autoreduce` here: that PyPI name is an unrelated project.
+**`requirements.txt`**: pin the release that is installed. Add the instrument extra the project needs
+(see the assistant's `ar_setup_environment` skill). Never write `autoreduce` here: that PyPI name is an
+unrelated project.
 
 ```
-pyautoreduce[hst] @ git+https://github.com/PyAutoLabs/PyAutoReduce@<commit>
+pyautoreduce[hst]==<version>
 ```
 
 **`.claude/settings.json`** allows everything if no assistant clone is found:

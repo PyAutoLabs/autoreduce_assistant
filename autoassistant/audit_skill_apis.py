@@ -185,8 +185,7 @@ DENY_LIST: tuple[IdiomRule, ...] = (
             "somebody else's package under the same import name"
         ),
         replacement=(
-            "install the `pyautoreduce` distribution from source: pip install "
-            '"pyautoreduce @ git+https://github.com/PyAutoLabs/PyAutoReduce"'
+            "install the `pyautoreduce` distribution instead: pip install pyautoreduce"
         ),
         citation="PyAutoReduce:pyproject.toml",
     ),
@@ -1001,7 +1000,7 @@ def inspect_installation() -> InstallationCheck:
             errors[name] = (
                 f"this is not PyAutoReduce (no {', '.join(lacking)}). The PyPI project "
                 "called `autoreduce` is unrelated: uninstall it and install the "
-                "`pyautoreduce` distribution from source."
+                "`pyautoreduce` distribution instead."
             )
             continue
         versions[name] = str(getattr(module, "__version__", "(no __version__)"))
@@ -1271,13 +1270,13 @@ def check_version(root: Path) -> int:
     BASELINE_MISSING when there is no baseline to compare with. Cheap (no Markdown
     scan), so it is safe to run at session start.
 
-    A symbol *appearing* cannot break a doc; a symbol *disappearing* can. PyAutoReduce is
-    installed from its `main` branch, so gating on additions would turn every upstream
+    A symbol *appearing* cannot break a doc; a symbol *disappearing* can. CI installs
+    PyAutoReduce from its `main` branch, so gating on additions would turn every upstream
     export into a red check. Additions are reported and pass. Whether a removed symbol
     is actually cited is the question `--scope all` answers.
 
-    The package's ``__version__`` is shown for context and never gated: PyAutoReduce has
-    no release yet, so the stamp of a source install says nothing about its API.
+    The package's ``__version__`` is shown for context and never gated: the stamp
+    of a source install says nothing about its API.
     """
     path = root / BASELINE_REL_PATH
     if not path.exists():
