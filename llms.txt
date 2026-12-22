@@ -21,7 +21,7 @@ You can ask questions, plan a reduction or learn in **Teacher Mode** without run
 Read order: [AGENTS.md](./AGENTS.md) → [skills/README.md](./skills/README.md) → the relevant skill → [wiki/](./wiki).
 
 - **Only reductions whose stars bar has passed are supported.** Read the record from the installed package at answer time: `autoreduce.maturity(instrument=..., filter=..., product=...)`. For anything else, say it is unresearched, in research or failed, quote the record's note and evidence, and never recommend it. Do not answer from memory. Without execution, read [the current record](https://raw.githubusercontent.com/PyAutoLabs/PyAutoReduce/main/autoreduce/maturity.yaml).
-- **The distribution is `pyautoreduce`, installed from source.** The PyPI name `autoreduce` belongs to an unrelated project; never install it.
+- **The distribution is `pyautoreduce`.** The PyPI name `autoreduce` belongs to an unrelated project; never install it.
 - **Never write PyAutoReduce code from memory.** Mirror the matching skill and check names against the installed package (`dir()`, or `python autoassistant/audit_skill_apis.py --code "<snippet>"` on a harness without the code gate).
 - **Inspect the reduced image before anyone models it.** If you cannot run code in this session, ask the user to look and report back.
 

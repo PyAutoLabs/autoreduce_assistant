@@ -4,12 +4,11 @@
 # deny-list, provenance, citation paths). It versions with the content it grades. Triggers:
 #
 #   1. pull_request / workflow_dispatch: runs in this repo, against PyAutoReduce `main`.
-#   2. workflow_call: for a release pipeline to call with the new version, once PyAutoReduce
-#      has releases. The caller reports; it owns none of the rules below.
+#   2. workflow_call: for a release pipeline to call with the new version. The caller reports; it owns none of the rules below.
 #
 # INSTALLING. The distribution is `pyautoreduce`. The PyPI name `autoreduce` belongs to an
 # unrelated project whose package imports under the same name: never install it here.
-# `pyautoreduce` has no release yet, so the default is the PyAutoReduce source clone.
+# The default is the PyAutoReduce source clone, so a PR is checked against `main`.
 #
 # See skills/ar_audit_skill_apis.md and modes/maintainer.md.
 name: wiki-currency

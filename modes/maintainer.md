@@ -32,8 +32,7 @@ Every other safety rule in `AGENTS.md` still applies.
 
 The rules live in one place, [`wiki-currency.yml`](../.github/workflows/wiki-currency.yml), driving
 `autoassistant/audit_skill_apis.py`. It runs on every pull request against PyAutoReduce `main`.
-`pyautoreduce` has no release yet; when it has, a release job can call the same workflow with
-`stack_version`. Never copy the rules into another repository.
+A release job can call the same workflow with `stack_version`. Never copy the rules into another repository.
 
 ## Changing compatibility claims
 

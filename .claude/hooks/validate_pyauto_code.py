@@ -203,8 +203,7 @@ def main() -> None:
     if "autoreduce" in command and _installs_unrelated_autoreduce(command):
         _deny(
             "Blocked: the PyPI name `autoreduce` belongs to an unrelated project. Install "
-            "PyAutoReduce from source instead: "
-            'pip install "pyautoreduce @ git+https://github.com/PyAutoLabs/PyAutoReduce". '
+            "PyAutoReduce instead: `pip install pyautoreduce`. "
             "See skills/ar_setup_environment.md."
         )
 

@@ -1,7 +1,7 @@
 # Activate the Python environment that has PyAutoReduce installed.
 #
 # skills/ar_setup_environment.md creates a `.venv` inside this folder and installs
-# PyAutoReduce into it from source. The distribution is `pyautoreduce`; the PyPI name
+# PyAutoReduce into it. The distribution is `pyautoreduce`; the PyPI name
 # `autoreduce` belongs to an unrelated project, so never install that.
 #
 # To use an environment that lives elsewhere, set AUTOREDUCE_VENV to its folder.

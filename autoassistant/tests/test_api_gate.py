@@ -240,6 +240,8 @@ def test_hook_denies_installing_the_unrelated_project(command):
     "command",
     [
         'pip install "pyautoreduce @ git+https://github.com/PyAutoLabs/PyAutoReduce"',
+        "pip install pyautoreduce",
+        'pip install "pyautoreduce[hst,frames]"',
         "pip install ./sources/PyAutoReduce",
         "pip install -e /src/autoreduce",
         "pip uninstall autoreduce",

@@ -13,6 +13,4 @@ This assistant is young. This is the list of what it does not have yet. Remove a
     is modelled?
 - **An offline example dataset.** Every real reduction needs a download. A small finished dataset would let
   a new user, and a benchmark, practise reading a reduction without one.
-- **A released package.** `pyautoreduce` has no PyPI release, so setup and CI install PyAutoReduce from its
-  `main` branch. When it is released, move the setup skill to the release. The CI check already accepts a version.
 - **Example science projects.** The list in [`start-new-project`](skills/start-new-project.md) is empty.
